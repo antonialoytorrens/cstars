@@ -59,23 +59,24 @@ locale/            compiled .mo (when ENABLE_GETTEXT=1)
 
 ## Data
 
-- `data/cstars.db` — SQLite primary store (users, categories, sources, swh_cache).
-- `public/cstars.md`, `public/cstars.sql` — export/backup (SQL has no users).
+- `data/cstars.db`: SQLite primary store (users, categories, sources, swh_cache).
+- `public/cstars.md`, `public/cstars.sql`: export/backup (SQL has no sensitive data).
 
 ## Cron
 
 See `cronjobs` and `debian/cstars.cron.d`: hourly `./cstars --swh-check`.
 
-## i18n / gettext
+## i18n
 
-UI strings live in `po/*.po`. Default builds use GNU gettext (`.mo` under
-`locale/`). On UNIX systems without gettext/libintl:
+GNU gettext is used for translation. UI strings live in `po/*.po`.
+On UNIX systems without gettext/libintl, it can be disabled:
 
 ```sh
 make ENABLE_GETTEXT=0 build
 ```
 
 That loads `po/*.po` at runtime with a small built-in parser (en/ca/es still work).
+TODO: remove the built-in parser.
 
 ### Built With
 
@@ -88,4 +89,4 @@ That loads `po/*.po` at runtime with a small built-in parser (en/ca/es still wor
 
 ## License
 
-MIT
+GPL-3.0-or-later
