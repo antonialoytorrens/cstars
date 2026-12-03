@@ -1,12 +1,7 @@
 # cstars
 
 A personal tool for curating an "awesome list" of upstream projects, checked
-against [Software Heritage](https://www.softwareheritage.org/). SQLite under
-`data/cstars.db`, written in C on the ecewo framework. Product surface matches
-[stars](https://github.com/) (plus UI gettext i18n).
-
-The generated list is `public/cstars.md` (plus `public/cstars.sql` for content
-backup), produced by `make export` or served at `/cstars.md` and `/cstars.sql`.
+against [Software Heritage](https://www.softwareheritage.org/).
 
 ## Quick start
 
