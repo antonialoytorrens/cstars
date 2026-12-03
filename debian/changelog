@@ -1,0 +1,11 @@
+cstars (0.1.0-2) unstable; urgency=medium
+
+  * Enable UNITY_SUPPORT_64 so INT64 asserts work on 32-bit builds.
+
+ -- Antoni Aloy Torrens <aaloytorrens@gmail.com>  Sat, 12 Sep 2026 10:33:00 +0200
+
+cstars (0.1.0-1) unstable; urgency=medium
+
+  * Initial Debian packaging.
+
+ -- Antoni Aloy Torrens <aaloytorrens@gmail.com>  Fri, 28 Aug 2026 12:00:00 +0000

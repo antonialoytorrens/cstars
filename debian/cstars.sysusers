@@ -1,0 +1,2 @@
+#Type Name                   ID  GECOS                                Home directory                  Shell
+u      cstars  -  "cstars service user"  /var/lib/cstars  /usr/sbin/nologin

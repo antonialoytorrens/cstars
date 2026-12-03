@@ -1,0 +1,9 @@
+cstars opt/cstars/
+src/templates/* opt/cstars/src/templates/
+public/* opt/cstars/public/
+locale/en/LC_MESSAGES/* opt/cstars/locale/en/LC_MESSAGES/
+locale/ca/LC_MESSAGES/* opt/cstars/locale/ca/LC_MESSAGES/
+locale/es/LC_MESSAGES/* opt/cstars/locale/es/LC_MESSAGES/
+crontab opt/cstars/
+debian/cstars.conf etc/cstars/
+po/*.po opt/cstars/po/

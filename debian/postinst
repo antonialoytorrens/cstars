@@ -1,0 +1,28 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+configure)
+	if command -v systemd-sysusers >/dev/null 2>&1; then
+		systemd-sysusers /usr/lib/sysusers.d/cstars.conf || true
+	fi
+
+	if ! id cstars >/dev/null 2>&1; then
+		adduser --system --group --home /opt/cstars \
+			--no-create-home --disabled-login \
+			--gecos "cstars web service" \
+			cstars || true
+	fi
+
+	chown cstars:cstars \
+		/opt/cstars/data
+	chmod 0750 /opt/cstars/data
+	chown root:cstars \
+		/etc/cstars/cstars.conf 2>/dev/null || true
+	chmod 0640 /etc/cstars/cstars.conf 2>/dev/null || true
+	;;
+esac
+
+#DEBHELPER#
+
+exit 0

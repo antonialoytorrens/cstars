@@ -1,0 +1,35 @@
+Source: cstars
+Section: web
+Priority: optional
+Maintainer: Your Name <you@example.com>
+Build-Depends: debhelper-compat (= 13),
+               dh-sequence-installsysusers,
+               pkgconf,
+               gettext,
+               libecewo-dev,
+               libecewo-cookie-dev,
+               libecewo-session-dev,
+               libecewo-helmet-dev,
+               libecewo-static-dev,
+               libsqlite3-dev,
+               libcurl4-openssl-dev,
+               libargon2-dev
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+
+Package: cstars
+Architecture: any
+Depends: ${shlibs:Depends},
+         ${misc:Depends},
+         cron,
+         adduser
+Description: personal curated "awesome list" checked against Software Heritage
+ cstars is a small personal tool for curating a list of
+ upstream projects. Entries are SQLite (schema aligned with stars),
+ written in C on top of the ecewo web framework.
+ .
+ Create the admin with `cstars --create-admin`. The same
+ binary runs Software Heritage sweeps via `--swh-check` (see cron).
+ .
+ Listens on 127.0.0.1:48889 by default; put a reverse proxy such as nginx
+ in front for TLS and public exposure.
