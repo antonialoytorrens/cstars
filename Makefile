@@ -2,7 +2,6 @@
 
 APP             := cstars
 DEBUG           ?= 0
-ENABLE_GETTEXT  ?= 1
 BUILD           := .objs
 
 CORE_SRCS        := $(wildcard src/lib/*.c src/models/*.c)
@@ -32,7 +31,6 @@ endif
 CFLAGS  += -std=c99 -D_POSIX_C_SOURCE=200809L
 CFLAGS  += $(OPTFLAGS) -Wall -Wextra -Wconversion -MMD -MP
 CFLAGS  += -Isrc/includes -Ivendor/optparse $(PKG_CFLAGS)
-CFLAGS  += -DENABLE_GETTEXT=$(ENABLE_GETTEXT)
 
 all: build
 
@@ -79,7 +77,6 @@ help:
 	@echo "export            write public/cstars.md + cstars.sql (or \$$EXPORT_DIR)"
 	@echo "import-sql        restore content from public/cstars.sql (or \$$IMPORT_SQL)"
 	@echo "locales           compile po/*.po into locale/*/LC_MESSAGES/*.mo"
-	@echo "                  (ENABLE_GETTEXT=0 skips libintl; loads po/*.po directly)"
 	@echo "clean             remove objects and binaries"
 
 -include $(DEPS)

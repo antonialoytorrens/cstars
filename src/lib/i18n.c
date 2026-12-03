@@ -1,59 +1,36 @@
 /*
- * cstars - translations.
- *
- * ENABLE_GETTEXT=1 (default): GNU gettext (.mo under locale/<lang>/LC_MESSAGES/).
- * ENABLE_GETTEXT=0: load po/<lang>.po with a tiny parser (no libintl) for
- * UNIX systems without gettext. Build with: make ENABLE_GETTEXT=0
+ * cstars - translations via GNU gettext.
+ * Catalogs: locale/<lang>/LC_MESSAGES/cstars.mo (from po/).
  */
 
-#ifndef ENABLE_GETTEXT
-#define ENABLE_GETTEXT 1
-#endif
-
-#if ENABLE_GETTEXT
 #define _GNU_SOURCE
-#endif
 
 #include <sys/types.h>
 
 #include <dirent.h>
 #include <errno.h>
+#include <libintl.h>
+#include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-
-#if ENABLE_GETTEXT
-#include <libintl.h>
-#include <locale.h>
-#endif
 
 #include "app.h"
 #include "helpers.h"
 #include "i18n.h"
 #include "strutil.h"
 #include "wbuf.h"
-#include "xmalloc.h"
 
 #define I18N_DOMAIN		"cstars"
 #define I18N_LOCALES_MAX	8
 #define I18N_KEY_MAX		80
-#define I18N_ENTRIES_MAX	400
 
-#if ENABLE_GETTEXT
 /* glibc: bump to invalidate gettext's cached LANGUAGE binding. */
 extern int _nl_msg_cat_cntr;
-#endif
 
 struct i18n_locale {
-	char			code[8];
-#if !ENABLE_GETTEXT
-	struct i18n_entry {
-		char	 key[I18N_KEY_MAX];
-		char	*value;
-	}			entries[I18N_ENTRIES_MAX];
-	size_t			count;
-#endif
+	char	code[8];
 };
 
 static struct i18n_locale	locales[I18N_LOCALES_MAX];
@@ -93,151 +70,6 @@ find_locale(const char *code)
 	return (NULL);
 }
 
-#if !ENABLE_GETTEXT
-
-static int
-cmp_entry_key(const void *a, const void *b)
-{
-	const struct i18n_entry	*ea = a, *eb = b;
-
-	return (strcmp(ea->key, eb->key));
-}
-
-static int
-cmp_key_entry(const void *keyp, const void *elemp)
-{
-	const char		*key = keyp;
-	const struct i18n_entry	*e = elemp;
-
-	return (strcmp(key, e->key));
-}
-
-static void
-po_unescape(char *s)
-{
-	char	*r, *w;
-
-	for (r = w = s; *r != '\0'; r++) {
-		if (*r == '\\' && r[1] != '\0') {
-			r++;
-			switch (*r) {
-			case 'n': *w++ = '\n'; break;
-			case 't': *w++ = '\t'; break;
-			case '"': *w++ = '"'; break;
-			case '\\': *w++ = '\\'; break;
-			default: *w++ = *r; break;
-			}
-		} else {
-			*w++ = *r;
-		}
-	}
-	*w = '\0';
-}
-
-/* Minimal .po reader for our msgid/msgstr pairs (no plurals/contexts). */
-static int
-load_po_file(const char *path, struct i18n_locale *loc)
-{
-	FILE	*fp;
-	char	 line[4096];
-	char	 msgid[I18N_KEY_MAX];
-	char	 msgstr[TEXT_MAX_LEN];
-	int	 state = 0;	/* 0 none, 1 msgid, 2 msgstr */
-
-	msgid[0] = msgstr[0] = '\0';
-	loc->count = 0;
-
-	if ((fp = fopen(path, "r")) == NULL)
-		return (-1);
-
-	while (fgets(line, sizeof(line), fp) != NULL) {
-		char	*p = line;
-
-		while (*p == ' ' || *p == '\t')
-			p++;
-		if (*p == '#')
-			continue;
-
-		if (!strncmp(p, "msgid \"", 7)) {
-			if (state == 2 && msgid[0] != '\0' &&
-			    loc->count < I18N_ENTRIES_MAX) {
-				po_unescape(msgstr);
-				str_lcpy(loc->entries[loc->count].key, msgid,
-				    sizeof(loc->entries[0].key));
-				loc->entries[loc->count].value =
-				    xstrdup(msgstr);
-				loc->count++;
-			}
-			state = 1;
-			p += 7;
-			{
-				char	*end = strrchr(p, '"');
-
-				if (end != NULL)
-					*end = '\0';
-				str_lcpy(msgid, p, sizeof(msgid));
-			}
-			msgstr[0] = '\0';
-		} else if (!strncmp(p, "msgstr \"", 8)) {
-			state = 2;
-			p += 8;
-			{
-				char	*end = strrchr(p, '"');
-
-				if (end != NULL)
-					*end = '\0';
-				str_lcpy(msgstr, p, sizeof(msgstr));
-			}
-		} else if (*p == '"' && (state == 1 || state == 2)) {
-			char	*end = strrchr(p + 1, '"');
-			char	 chunk[TEXT_MAX_LEN];
-
-			p++;
-			if (end != NULL)
-				*end = '\0';
-			str_lcpy(chunk, p, sizeof(chunk));
-			if (state == 1) {
-				size_t	n = strlen(msgid);
-
-				str_lcpy(msgid + n, chunk, sizeof(msgid) - n);
-			} else {
-				size_t	n = strlen(msgstr);
-
-				str_lcpy(msgstr + n, chunk, sizeof(msgstr) - n);
-			}
-		} else if (*p == '\0' || *p == '\n') {
-			if (state == 2 && msgid[0] != '\0' &&
-			    loc->count < I18N_ENTRIES_MAX) {
-				po_unescape(msgstr);
-				str_lcpy(loc->entries[loc->count].key, msgid,
-				    sizeof(loc->entries[0].key));
-				loc->entries[loc->count].value =
-				    xstrdup(msgstr);
-				loc->count++;
-			}
-			state = 0;
-			msgid[0] = msgstr[0] = '\0';
-		}
-	}
-
-	if (state == 2 && msgid[0] != '\0' && loc->count < I18N_ENTRIES_MAX) {
-		po_unescape(msgstr);
-		str_lcpy(loc->entries[loc->count].key, msgid,
-		    sizeof(loc->entries[0].key));
-		loc->entries[loc->count].value = xstrdup(msgstr);
-		loc->count++;
-	}
-
-	fclose(fp);
-	qsort(loc->entries, loc->count, sizeof(loc->entries[0]),
-	    cmp_entry_key);
-	return (0);
-}
-
-#endif /* !ENABLE_GETTEXT */
-
-#if ENABLE_GETTEXT
-
 static const char *
 lookup_gettext(const char *lang, const char *key)
 {
@@ -250,25 +82,16 @@ lookup_gettext(const char *lang, const char *key)
 	return (val);
 }
 
-#endif
-
 int
 i18n_load(const char *dir)
 {
-#if ENABLE_GETTEXT
 	DIR		*d;
 	struct dirent	*dp;
 	char		 mo[PATH_MAX_LEN];
-#else
-	static const char *langs[] = { "en", "ca", "es" };
-	size_t		 i;
-	char		 path[PATH_MAX_LEN];
-#endif
 
 	locale_count = 0;
 	str_lcpy(locale_dir, dir, sizeof(locale_dir));
 
-#if ENABLE_GETTEXT
 	{
 		char	abs[PATH_MAX_LEN];
 
@@ -335,25 +158,6 @@ i18n_load(const char *dir)
 		locale_count++;
 	}
 	closedir(d);
-#else
-	(void)dir;
-	for (i = 0; i < sizeof(langs) / sizeof(langs[0]); i++) {
-		if (locale_count == I18N_LOCALES_MAX)
-			break;
-		if (snprintf(path, sizeof(path), "po/%s.po",
-		    langs[i]) >= (int)sizeof(path))
-			continue;
-		if (access(path, R_OK) != 0)
-			continue;
-		str_lcpy(locales[locale_count].code, langs[i],
-		    sizeof(locales[0].code));
-		if (load_po_file(path, &locales[locale_count]) == -1) {
-			app_log(LOG_WARNING, "cannot parse %s", path);
-			continue;
-		}
-		locale_count++;
-	}
-#endif
 
 	qsort(locales, locale_count, sizeof(locales[0]), cmp_locale_code);
 
@@ -368,7 +172,6 @@ i18n_load(const char *dir)
 const char *
 i18n_t(const char *lang, const char *key)
 {
-#if ENABLE_GETTEXT
 	const char	*val;
 
 	if (key == NULL || key[0] == '\0')
@@ -387,29 +190,6 @@ i18n_t(const char *lang, const char *key)
 		}
 	}
 	return (key);
-#else
-	const struct i18n_locale	*loc;
-	struct i18n_entry		*found;
-
-	if (key == NULL || key[0] == '\0')
-		return ("");
-
-	if ((loc = find_locale(lang)) != NULL) {
-		found = bsearch(key, loc->entries, loc->count,
-		    sizeof(loc->entries[0]), cmp_key_entry);
-		if (found != NULL)
-			return (found->value);
-	}
-	if (loc == NULL || strcmp(lang, "en") != 0) {
-		if ((loc = find_locale("en")) != NULL) {
-			found = bsearch(key, loc->entries, loc->count,
-			    sizeof(loc->entries[0]), cmp_key_entry);
-			if (found != NULL)
-				return (found->value);
-		}
-	}
-	return (key);
-#endif
 }
 
 int

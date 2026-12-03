@@ -249,7 +249,7 @@ read_line(const char *prompt, char *buf, size_t buflen)
 	return (0);
 }
 
-/* `cstars --create-admin [username]` — single admin bootstrap. */
+/* `cstars --create-admin [username]` - single admin bootstrap. */
 static int
 run_create_admin(const char *username_arg)
 {
@@ -340,7 +340,7 @@ run_serve(const char *prog)
 
 	if (!admin_exists())
 		app_log(LOG_WARNING,
-		    "no admin yet — run: %s --create-admin", prog);
+		    "no admin yet - run: %s --create-admin", prog);
 
 	if (swh_init() == -1)
 		fatal("curl_global_init failed");

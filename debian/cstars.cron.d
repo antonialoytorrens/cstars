@@ -1,4 +1,4 @@
-# /etc/cron.d/cstars — Software Heritage checker
+# /etc/cron.d/cstars - Software Heritage checker
 SHELL=/bin/sh
 PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
 

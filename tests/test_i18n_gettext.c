@@ -1,4 +1,4 @@
-/* Smoke test for gettext / po-backed i18n_t */
+/* Smoke test for gettext-backed i18n_t */
 #include <string.h>
 #include "unity.h"
 #include "i18n.h"
@@ -8,11 +8,7 @@ void tearDown(void) {}
 
 static void test_load_and_translate(void)
 {
-#if ENABLE_GETTEXT
 	TEST_ASSERT_EQUAL_INT(0, i18n_load("locale"));
-#else
-	TEST_ASSERT_EQUAL_INT(0, i18n_load("locale"));
-#endif
 	TEST_ASSERT_TRUE(i18n_supported("en"));
 	TEST_ASSERT_EQUAL_STRING("Log in", i18n_t("en", "login.title"));
 	if (i18n_supported("ca"))

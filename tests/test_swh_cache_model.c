@@ -85,7 +85,7 @@ static void test_swh_get_url_not_in_cache(void)
 	    &check_count));
 }
 
-/* set updates existing entry — no duplicate rows */
+/* set updates existing entry - no duplicate rows */
 
 static void test_swh_set_updates_existing(void)
 {

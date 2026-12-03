@@ -43,7 +43,7 @@ static void test_admin_not_exists_initially(void)
 	TEST_ASSERT_FALSE(admin_exists());
 }
 
-/* admin_create — success path */
+/* admin_create - success path */
 
 static void test_admin_create_success(void)
 {
@@ -51,28 +51,28 @@ static void test_admin_create_success(void)
 	TEST_ASSERT_TRUE(admin_exists());
 }
 
-/* admin_create — null name */
+/* admin_create - null name */
 
 static void test_admin_create_null_name(void)
 {
 	TEST_ASSERT_EQUAL_INT(-1, admin_create(NULL, "password123"));
 }
 
-/* admin_create — empty name */
+/* admin_create - empty name */
 
 static void test_admin_create_empty_name(void)
 {
 	TEST_ASSERT_EQUAL_INT(-1, admin_create("", "password123"));
 }
 
-/* admin_create — password too short (< 8 chars) */
+/* admin_create - password too short (< 8 chars) */
 
 static void test_admin_create_short_password(void)
 {
 	TEST_ASSERT_EQUAL_INT(-1, admin_create("alice", "short"));
 }
 
-/* admin_create — second call is refused */
+/* admin_create - second call is refused */
 
 static void test_admin_create_second_call_refused(void)
 {
@@ -108,7 +108,7 @@ static void test_admin_lookup_wrong_name(void)
 	TEST_ASSERT_EQUAL_INT(-1, admin_lookup("nobody", NULL));
 }
 
-/* admin_verify — correct credentials */
+/* admin_verify - correct credentials */
 
 static void test_admin_verify_correct_password(void)
 {
@@ -116,7 +116,7 @@ static void test_admin_verify_correct_password(void)
 	TEST_ASSERT_EQUAL_INT(0, admin_verify("alice", "password123", NULL));
 }
 
-/* admin_verify — wrong password */
+/* admin_verify - wrong password */
 
 static void test_admin_verify_wrong_password(void)
 {
@@ -124,7 +124,7 @@ static void test_admin_verify_wrong_password(void)
 	TEST_ASSERT_EQUAL_INT(-1, admin_verify("alice", "wrongpass", NULL));
 }
 
-/* admin_verify — NULL name maps to first admin row */
+/* admin_verify - NULL name maps to first admin row */
 
 static void test_admin_verify_null_name(void)
 {
@@ -134,7 +134,7 @@ static void test_admin_verify_null_name(void)
 	TEST_ASSERT_EQUAL_INT(0, admin_verify(NULL, "password123", NULL));
 }
 
-/* admin_verify — non-existent user */
+/* admin_verify - non-existent user */
 
 static void test_admin_verify_no_such_user(void)
 {

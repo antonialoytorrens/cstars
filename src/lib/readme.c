@@ -51,7 +51,7 @@ append_source(struct wbuf *out, const struct source *s)
 	    s->original_url);
 
 	if (s->description[0] != '\0')
-		wbuf_appendf(out, " — %s", s->description);
+		wbuf_appendf(out, " - %s", s->description);
 
 	buf_lit(out, "\n  ");
 

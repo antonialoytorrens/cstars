@@ -144,7 +144,7 @@ static void test_category_seed_is_idempotent(void)
 	TEST_ASSERT_EQUAL_INT(0, category_seed_defaults()); /* no-op */
 }
 
-/* category_list — Uncategorized sorts before other categories */
+/* category_list - Uncategorized sorts before other categories */
 
 static void test_category_list_uncategorized_first(void)
 {
@@ -162,7 +162,7 @@ static void test_category_list_uncategorized_first(void)
 	category_list_free(cats);
 }
 
-/* category_delete — UNCATEGORIZED_SLUG cannot be deleted */
+/* category_delete - UNCATEGORIZED_SLUG cannot be deleted */
 
 static void test_category_delete_uncategorized_fails(void)
 {
@@ -173,7 +173,7 @@ static void test_category_delete_uncategorized_fails(void)
 	TEST_ASSERT_EQUAL_INT(0, category_read(UNCATEGORIZED_SLUG, &out));
 }
 
-/* category_delete — without sources */
+/* category_delete - without sources */
 
 static void test_category_delete_without_sources(void)
 {
@@ -184,7 +184,7 @@ static void test_category_delete_without_sources(void)
 	TEST_ASSERT_EQUAL_INT(-1, category_read("tools", &out));
 }
 
-/* category_delete — unassigns from sources that use it */
+/* category_delete - unassigns from sources that use it */
 
 static void test_category_delete_unassigns_sources(void)
 {
