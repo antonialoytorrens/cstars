@@ -1,0 +1,1 @@
+0 * * * * cd /opt/cstars && ./cstars --swh-check >>/var/log/cstars-swh.log 2>&1

@@ -1,0 +1,14 @@
+<div class="login-card">
+<h1>[[login.title]]</h1>
+<p class="lede">cstars</p>
+<p class="flash flash-error">$ERROR$</p>
+<form method="post" action="/login">
+<input type="hidden" name="csrf" value="$CSRF$">
+<input type="hidden" name="next" value="$NEXT$">
+<label>[[login.name_label]]<input type="text" name="username" autofocus autocomplete="username"></label>
+<label>[[login.password_label]]<input type="password" name="password" autocomplete="current-password"></label>
+<div class="form-actions">
+<button type="submit" class="btn btn-primary btn-block">[[login.submit]]</button>
+</div>
+</form>
+</div>

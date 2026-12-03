@@ -1,0 +1,18 @@
+<div class="page-head">
+<h1 class="page-title">[[profile.title]]</h1>
+</div>
+<div class="form-card">
+<p class="lede">[[profile.member_since]] $CREATED$</p>
+<p class="flash flash-error">$ERROR$</p>
+<form method="post" action="/profile">
+<input type="hidden" name="csrf" value="$CSRF$">
+<label>[[profile.name]]<input type="text" name="username" value="$NAME$" maxlength="127" required autocomplete="username"></label>
+<label>[[profile.language]]<select name="lang">$LANG_OPTIONS$</select></label>
+<label>[[profile.password]]<input type="password" name="password" autocomplete="new-password"></label>
+<label>[[profile.password_confirm]]<input type="password" name="password_confirm" autocomplete="new-password"></label>
+<div class="form-actions">
+<button type="submit" class="btn btn-primary">[[actions.save]]</button>
+<button type="reset" class="btn btn-ghost">[[actions.cancel]]</button>
+</div>
+</form>
+</div>
