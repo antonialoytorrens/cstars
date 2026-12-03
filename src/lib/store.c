@@ -20,6 +20,12 @@
 #include "translit.h"
 #include "xmalloc.h"
 
+static int
+slug_char_ok(unsigned char c)
+{
+	return (isalnum(c) || c == '.' || c == '_' || c == '-');
+}
+
 /*
  * Slugs are single path components: no separators, no traversal, no
  * dotfiles.
@@ -40,9 +46,7 @@ store_valid_slug(const char *name)
 		return (0);
 
 	for (i = 0; i < len; i++) {
-		unsigned char c = (unsigned char)name[i];
-
-		if (!(isalnum(c) || c == '.' || c == '_' || c == '-'))
+		if (!slug_char_ok((unsigned char)name[i]))
 			return (0);
 	}
 
@@ -79,6 +83,24 @@ store_read(const char *path, struct wbuf *out)
 	return (0);
 }
 
+static int
+write_all(int fd, const void *data, size_t len)
+{
+	size_t	off = 0;
+
+	while (off < len) {
+		ssize_t	w = write(fd, (const uint8_t *)data + off, len - off);
+
+		if (w == -1) {
+			if (errno == EINTR)
+				continue;
+			return (-1);
+		}
+		off += (size_t)w;
+	}
+	return (0);
+}
+
 /*
  * Write via a temp file plus rename so a reader never sees a half-written
  * record, and a crash mid-save leaves the previous version intact.
@@ -87,7 +109,6 @@ int
 store_write(const char *path, const void *data, size_t len)
 {
 	int		fd, ret;
-	size_t		off;
 	char		tmp[PATH_MAX_LEN];
 
 	ret = snprintf(tmp, sizeof(tmp), "%s.tmp.%d", path, (int)getpid());
@@ -98,17 +119,8 @@ store_write(const char *path, const void *data, size_t len)
 	if (fd == -1)
 		return (-1);
 
-	off = 0;
-	while (off < len) {
-		ssize_t	w = write(fd, (const uint8_t *)data + off, len - off);
-
-		if (w == -1) {
-			if (errno == EINTR)
-				continue;
-			goto fail;
-		}
-		off += (size_t)w;
-	}
+	if (write_all(fd, data, len) == -1)
+		goto fail;
 
 	if (fsync(fd) == -1)
 		goto fail;
@@ -129,6 +141,41 @@ fail:
 		close(fd);
 	unlink(tmp);
 	return (-1);
+}
+
+static int
+slugify_append_ascii(char *out, size_t *o, int *dash, unsigned char c)
+{
+	if (isalnum(c)) {
+		out[(*o)++] = (char)tolower(c);
+		*dash = 0;
+		return (1);
+	}
+	return (0);
+}
+
+static int
+slugify_append_translit(char *out, size_t len, size_t *o, int *dash,
+    unsigned int cp)
+{
+	const char	*rep = translit_ascii(cp);
+
+	if (rep == NULL)
+		return (0);
+
+	for (; *rep != '\0' && *o < len - 1; rep++)
+		out[(*o)++] = *rep;
+	*dash = 0;
+	return (1);
+}
+
+static void
+slugify_append_dash(char *out, size_t len, size_t *o, int *dash)
+{
+	if (*o > 0 && !*dash && *o < len - 1) {
+		out[(*o)++] = '-';
+		*dash = 1;
+	}
 }
 
 int
@@ -154,28 +201,14 @@ store_slugify_url(const char *url, char *out, size_t len)
 		unsigned int	cp = utf8_decode(&p);
 
 		if (cp < 0x80) {
-			unsigned char	c = (unsigned char)cp;
-
-			if (isalnum(c)) {
-				out[o++] = (char)tolower(c);
-				dash = 0;
+			if (slugify_append_ascii(out, &o, &dash,
+			    (unsigned char)cp))
 				continue;
-			}
-		} else {
-			const char	*rep = translit_ascii(cp);
-
-			if (rep != NULL) {
-				for (; *rep != '\0' && o < len - 1; rep++)
-					out[o++] = *rep;
-				dash = 0;
-				continue;
-			}
+		} else if (slugify_append_translit(out, len, &o, &dash, cp)) {
+			continue;
 		}
 
-		if (o > 0 && !dash) {
-			out[o++] = '-';
-			dash = 1;
-		}
+		slugify_append_dash(out, len, &o, &dash);
 	}
 
 	while (o > 0 && out[o - 1] == '-')

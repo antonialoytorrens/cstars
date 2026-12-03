@@ -10,7 +10,10 @@
 <label>[[fields.name]]<input type="text" name="name" value="$NAME_INPUT$" placeholder="$NAME_DEFAULT$"></label>
 <label>[[fields.original_url]]<input type="url" name="original_url" value="$ORIGINAL_URL$" required></label>
 <label>[[fields.description]]<textarea name="description" rows="2">$DESCRIPTION$</textarea></label>
-<label>[[fields.categories]]<div class="cats">$CATEGORY_OPTIONS$</div></label>
+<fieldset class="cats-fieldset">
+<legend>[[fields.categories]]</legend>
+<div class="cats">$CATEGORY_OPTIONS$</div>
+</fieldset>
 <label>[[fields.notes]]<textarea name="notes" rows="3">$NOTES$</textarea></label>
 <div class="form-actions">
 <button type="submit" class="btn btn-primary">[[actions.save]]</button>

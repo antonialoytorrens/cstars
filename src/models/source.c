@@ -86,6 +86,51 @@ source_from_row(sqlite3_stmt *st, struct source *out)
 }
 
 static int
+source_category_exists(sqlite3 *db, const char *cat)
+{
+	sqlite3_stmt	*chk = NULL;
+	int		 rc;
+
+	if (sqlite3_prepare_v2(db,
+	    "SELECT 1 FROM categories WHERE slug = ?",
+	    -1, &chk, NULL) != SQLITE_OK)
+		return (-1);
+	sqlite3_bind_text(chk, 1, cat, -1, SQLITE_TRANSIENT);
+	rc = sqlite3_step(chk);
+	sqlite3_finalize(chk);
+	return (rc == SQLITE_ROW ? 1 : 0);
+}
+
+static int
+source_insert_category(sqlite3 *db, const char *slug, const char *cat)
+{
+	sqlite3_stmt	*ins = NULL;
+	int		 rc, exists;
+
+	if (cat[0] == '\0' || !strcmp(cat, UNCATEGORIZED_SLUG))
+		return (0);
+	if (!store_valid_slug(cat))
+		return (0);
+
+	exists = source_category_exists(db, cat);
+	if (exists < 0)
+		return (-1);
+	if (exists == 0)
+		return (0);
+
+	if (sqlite3_prepare_v2(db,
+	    "INSERT OR IGNORE INTO source_categories"
+	    " (source_slug, category_slug) VALUES (?, ?)",
+	    -1, &ins, NULL) != SQLITE_OK)
+		return (-1);
+	sqlite3_bind_text(ins, 1, slug, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(ins, 2, cat, -1, SQLITE_TRANSIENT);
+	rc = sqlite3_step(ins);
+	sqlite3_finalize(ins);
+	return (rc == SQLITE_DONE ? 0 : -1);
+}
+
+static int
 source_set_categories(sqlite3 *db, const char *slug,
     const struct source *s)
 {
@@ -103,35 +148,7 @@ source_set_categories(sqlite3 *db, const char *slug,
 		return (-1);
 
 	for (i = 0; i < s->category_count; i++) {
-		sqlite3_stmt	*ins = NULL;
-		sqlite3_stmt	*chk = NULL;
-		const char	*cat = s->categories[i];
-
-		if (cat[0] == '\0' || !strcmp(cat, UNCATEGORIZED_SLUG))
-			continue;
-		if (!store_valid_slug(cat))
-			continue;
-
-		if (sqlite3_prepare_v2(db,
-		    "SELECT 1 FROM categories WHERE slug = ?",
-		    -1, &chk, NULL) != SQLITE_OK)
-			return (-1);
-		sqlite3_bind_text(chk, 1, cat, -1, SQLITE_TRANSIENT);
-		rc = sqlite3_step(chk);
-		sqlite3_finalize(chk);
-		if (rc != SQLITE_ROW)
-			continue;
-
-		if (sqlite3_prepare_v2(db,
-		    "INSERT OR IGNORE INTO source_categories"
-		    " (source_slug, category_slug) VALUES (?, ?)",
-		    -1, &ins, NULL) != SQLITE_OK)
-			return (-1);
-		sqlite3_bind_text(ins, 1, slug, -1, SQLITE_TRANSIENT);
-		sqlite3_bind_text(ins, 2, cat, -1, SQLITE_TRANSIENT);
-		rc = sqlite3_step(ins);
-		sqlite3_finalize(ins);
-		if (rc != SQLITE_DONE)
+		if (source_insert_category(db, slug, s->categories[i]) == -1)
 			return (-1);
 	}
 
@@ -167,6 +184,46 @@ source_read(const char *slug, struct source *out)
 	return (ret);
 }
 
+static int
+source_prepare_update(sqlite3 *db, const struct source *s, sqlite3_stmt **st)
+{
+	if (sqlite3_prepare_v2(db,
+	    "UPDATE sources SET name = ?, original_url = ?,"
+	    " description = ?, notes = ?, updated_at = ?"
+	    " WHERE slug = ?",
+	    -1, st, NULL) != SQLITE_OK)
+		return (-1);
+
+	sqlite3_bind_text(*st, 1, s->name, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(*st, 2, s->original_url, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(*st, 3, s->description, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(*st, 4, s->notes, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_int64(*st, 5, (sqlite3_int64)s->updated_at);
+	sqlite3_bind_text(*st, 6, s->slug, -1, SQLITE_TRANSIENT);
+	return (0);
+}
+
+static int
+source_prepare_insert(sqlite3 *db, const struct source *s, sqlite3_stmt **st)
+{
+	if (sqlite3_prepare_v2(db,
+	    "INSERT INTO sources"
+	    " (slug, name, original_url, description, notes,"
+	    "  created_at, updated_at)"
+	    " VALUES (?, ?, ?, ?, ?, ?, ?)",
+	    -1, st, NULL) != SQLITE_OK)
+		return (-1);
+
+	sqlite3_bind_text(*st, 1, s->slug, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(*st, 2, s->name, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(*st, 3, s->original_url, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(*st, 4, s->description, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(*st, 5, s->notes, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_int64(*st, 6, (sqlite3_int64)s->created_at);
+	sqlite3_bind_int64(*st, 7, (sqlite3_int64)s->updated_at);
+	return (0);
+}
+
 int
 source_write(const struct source *s)
 {
@@ -186,41 +243,13 @@ source_write(const struct source *s)
 		return (-1);
 
 	if (exists) {
-		/* PK change: recreate row under new slug. */
-		if (strcmp(existing.slug, s->slug) != 0 ||
-		    strcmp(existing.original_url, s->original_url) != 0) {
-			/* Handled by callers who delete+write; here upsert by slug. */
-		}
-
-		if (sqlite3_prepare_v2(db,
-		    "UPDATE sources SET name = ?, original_url = ?,"
-		    " description = ?, notes = ?, updated_at = ?"
-		    " WHERE slug = ?",
-		    -1, &st, NULL) != SQLITE_OK)
+		/* PK change: recreate row under new slug.
+		 * Handled by callers who delete+write; here upsert by slug. */
+		(void)existing;
+		if (source_prepare_update(db, s, &st) == -1)
 			goto fail;
-
-		sqlite3_bind_text(st, 1, s->name, -1, SQLITE_TRANSIENT);
-		sqlite3_bind_text(st, 2, s->original_url, -1, SQLITE_TRANSIENT);
-		sqlite3_bind_text(st, 3, s->description, -1, SQLITE_TRANSIENT);
-		sqlite3_bind_text(st, 4, s->notes, -1, SQLITE_TRANSIENT);
-		sqlite3_bind_int64(st, 5, (sqlite3_int64)s->updated_at);
-		sqlite3_bind_text(st, 6, s->slug, -1, SQLITE_TRANSIENT);
-	} else {
-		if (sqlite3_prepare_v2(db,
-		    "INSERT INTO sources"
-		    " (slug, name, original_url, description, notes,"
-		    "  created_at, updated_at)"
-		    " VALUES (?, ?, ?, ?, ?, ?, ?)",
-		    -1, &st, NULL) != SQLITE_OK)
-			goto fail;
-
-		sqlite3_bind_text(st, 1, s->slug, -1, SQLITE_TRANSIENT);
-		sqlite3_bind_text(st, 2, s->name, -1, SQLITE_TRANSIENT);
-		sqlite3_bind_text(st, 3, s->original_url, -1, SQLITE_TRANSIENT);
-		sqlite3_bind_text(st, 4, s->description, -1, SQLITE_TRANSIENT);
-		sqlite3_bind_text(st, 5, s->notes, -1, SQLITE_TRANSIENT);
-		sqlite3_bind_int64(st, 6, (sqlite3_int64)s->created_at);
-		sqlite3_bind_int64(st, 7, (sqlite3_int64)s->updated_at);
+	} else if (source_prepare_insert(db, s, &st) == -1) {
+		goto fail;
 	}
 
 	rc = sqlite3_step(st);
@@ -266,6 +295,37 @@ source_delete(const char *slug)
 	return (sqlite3_changes(db) > 0 ? 0 : -1);
 }
 
+static struct source *
+source_list_grow(struct source *srcs, size_t n, size_t *cap)
+{
+	size_t		 ncap = *cap ? *cap * 2 : 8;
+	struct source	*tmp = xcalloc(ncap, sizeof(*tmp));
+
+	if (srcs != NULL) {
+		memcpy(tmp, srcs, n * sizeof(*srcs));
+		free(srcs);
+	}
+	*cap = ncap;
+	return (tmp);
+}
+
+static int
+source_list_append_row(sqlite3 *db, sqlite3_stmt *st, struct source **srcs,
+    size_t *n, size_t *cap)
+{
+	if (*n == *cap)
+		*srcs = source_list_grow(*srcs, *n, cap);
+
+	source_from_row(st, &(*srcs)[*n]);
+	if ((*srcs)[*n].slug[0] == '\0' ||
+	    (*srcs)[*n].original_url[0] == '\0')
+		return (0);
+	if (source_load_categories(db, &(*srcs)[*n]) == -1)
+		return (0);
+	(*n)++;
+	return (1);
+}
+
 int
 source_list(struct source **out, size_t *count)
 {
@@ -287,25 +347,8 @@ source_list(struct source **out, size_t *count)
 	    -1, &st, NULL) != SQLITE_OK)
 		return (-1);
 
-	while (sqlite3_step(st) == SQLITE_ROW) {
-		if (n == cap) {
-			size_t		 ncap = cap ? cap * 2 : 8;
-			struct source	*tmp = xcalloc(ncap, sizeof(*tmp));
-
-			if (srcs != NULL) {
-				memcpy(tmp, srcs, n * sizeof(*srcs));
-				free(srcs);
-			}
-			srcs = tmp;
-			cap = ncap;
-		}
-		source_from_row(st, &srcs[n]);
-		if (srcs[n].slug[0] == '\0' || srcs[n].original_url[0] == '\0')
-			continue;
-		if (source_load_categories(db, &srcs[n]) == -1)
-			continue;
-		n++;
-	}
+	while (sqlite3_step(st) == SQLITE_ROW)
+		(void)source_list_append_row(db, st, &srcs, &n, &cap);
 
 	sqlite3_finalize(st);
 
@@ -323,25 +366,30 @@ source_list_free(struct source *srcs)
 	free(srcs);
 }
 
-int
-source_exists_for_url(const char *url, struct source *out)
+static int
+source_exists_by_slugified_url(const char *url, struct source *out)
+{
+	struct source	s;
+	char		slug[NAME_MAX_LEN];
+
+	if (store_slugify_url(url, slug, sizeof(slug)) != 0)
+		return (-1);
+	if (source_read(slug, &s) != 0)
+		return (-1);
+	if (strcmp(s.original_url, url) != 0)
+		return (-1);
+	if (out != NULL)
+		*out = s;
+	return (0);
+}
+
+static int
+source_exists_by_exact_url(const char *url, struct source *out)
 {
 	sqlite3		*db;
 	sqlite3_stmt	*st = NULL;
 	struct source	 s;
-	char		 slug[NAME_MAX_LEN];
 	int		 rc, ret = -1;
-
-	if (url == NULL)
-		return (-1);
-
-	if (store_slugify_url(url, slug, sizeof(slug)) == 0 &&
-	    source_read(slug, &s) == 0 &&
-	    strcmp(s.original_url, url) == 0) {
-		if (out != NULL)
-			*out = s;
-		return (0);
-	}
 
 	if ((db = db_conn()) == NULL)
 		return (-1);
@@ -361,6 +409,18 @@ source_exists_for_url(const char *url, struct source *out)
 	}
 	sqlite3_finalize(st);
 	return (ret);
+}
+
+int
+source_exists_for_url(const char *url, struct source *out)
+{
+	if (url == NULL)
+		return (-1);
+
+	if (source_exists_by_slugified_url(url, out) == 0)
+		return (0);
+
+	return (source_exists_by_exact_url(url, out));
 }
 
 const char *

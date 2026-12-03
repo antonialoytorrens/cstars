@@ -245,6 +245,37 @@ admin_lookup(const char *name, struct admin *out)
 	return (found);
 }
 
+static int
+admin_validate_new(const char *name, const char *password)
+{
+	if (name == NULL || *name == '\0')
+		return (-1);
+	if (strchr(name, '/') != NULL || strlen(name) > 64)
+		return (-1);
+	if (password == NULL || strlen(password) < 8)
+		return (-1);
+	return (0);
+}
+
+static int
+admin_build_record(struct admin *a, const char *name, const char *password,
+    char *ph, size_t phlen)
+{
+	memset(a, 0, sizeof(*a));
+	str_lcpy(a->name, name, sizeof(a->name));
+	admin_algo_tag(&argon2_current, a->algo, sizeof(a->algo));
+	token_generate(a->salt, sizeof(a->salt));
+
+	if (admin_hash(&argon2_current, a->salt, password, a->hash,
+	    sizeof(a->hash)) == -1)
+		return (-1);
+
+	a->created = time(NULL);
+	str_lcpy(a->language, "en", sizeof(a->language));
+
+	return (password_hash_encode(a, ph, phlen));
+}
+
 int
 admin_create(const char *name, const char *password)
 {
@@ -254,11 +285,7 @@ admin_create(const char *name, const char *password)
 	char		 ph[512];
 	int		 rc;
 
-	if (name == NULL || *name == '\0')
-		return (-1);
-	if (strchr(name, '/') != NULL || strlen(name) > 64)
-		return (-1);
-	if (password == NULL || strlen(password) < 8)
+	if (admin_validate_new(name, password) == -1)
 		return (-1);
 
 	if (admin_exists())
@@ -267,19 +294,7 @@ admin_create(const char *name, const char *password)
 	if ((db = db_conn()) == NULL)
 		return (-1);
 
-	memset(&a, 0, sizeof(a));
-	str_lcpy(a.name, name, sizeof(a.name));
-	admin_algo_tag(&argon2_current, a.algo, sizeof(a.algo));
-	token_generate(a.salt, sizeof(a.salt));
-
-	if (admin_hash(&argon2_current, a.salt, password, a.hash,
-	    sizeof(a.hash)) == -1)
-		return (-1);
-
-	a.created = time(NULL);
-	str_lcpy(a.language, "en", sizeof(a.language));
-
-	if (password_hash_encode(&a, ph, sizeof(ph)) == -1)
+	if (admin_build_record(&a, name, password, ph, sizeof(ph)) == -1)
 		return (-1);
 
 	rc = sqlite3_prepare_v2(db,
@@ -326,6 +341,16 @@ admin_update_language(const char *name, const char *lang)
 	return (sqlite3_changes(db) > 0 ? 0 : -1);
 }
 
+static int
+admin_name_available(const char *old_name, const char *new_name)
+{
+	struct admin	tmp;
+
+	if (strcmp(old_name, new_name) == 0)
+		return (1);
+	return (admin_lookup(new_name, &tmp) != 0);
+}
+
 int
 admin_update_name(const char *old_name, const char *new_name)
 {
@@ -340,12 +365,8 @@ admin_update_name(const char *old_name, const char *new_name)
 	if ((db = db_conn()) == NULL)
 		return (-1);
 
-	if (strcmp(old_name, new_name) != 0) {
-		struct admin	tmp;
-
-		if (admin_lookup(new_name, &tmp) == 0)
-			return (-1);
-	}
+	if (!admin_name_available(old_name, new_name))
+		return (-1);
 
 	if (sqlite3_prepare_v2(db,
 	    "UPDATE users SET username = ? WHERE username = ?",

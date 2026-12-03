@@ -80,13 +80,26 @@ tpl_set(struct wbuf *buf, const char *key, const char *value)
 
 	for (i = 0; i < len; i++) {
 		switch (value[i]) {
-		case '&':	buf_lit(&esc, "&amp;"); break;
-		case '<':	buf_lit(&esc, "&lt;"); break;
-		case '>':	buf_lit(&esc, "&gt;"); break;
-		case '"':	buf_lit(&esc, "&quot;"); break;
-		case '\'':	buf_lit(&esc, "&#39;"); break;
-		case '$':	buf_lit(&esc, "&#36;"); break;
-		default:	wbuf_append(&esc, value + i, 1);
+		case '&':
+			buf_lit(&esc, "&amp;");
+			break;
+		case '<':
+			buf_lit(&esc, "&lt;");
+			break;
+		case '>':
+			buf_lit(&esc, "&gt;");
+			break;
+		case '"':
+			buf_lit(&esc, "&quot;");
+			break;
+		case '\'':
+			buf_lit(&esc, "&#39;");
+			break;
+		case '$':
+			buf_lit(&esc, "&#36;");
+			break;
+		default:
+			wbuf_append(&esc, value + i, 1);
 		}
 	}
 

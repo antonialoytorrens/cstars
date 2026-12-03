@@ -1,9 +1,20 @@
-.PHONY: all build run create-admin swh-check export import-sql locales clean help test
+.PHONY: all build run create-admin swh-check export import-sql locales clean help test coverage
 
 APP             := cstars
 DEBUG           ?= 0
+COVERAGE        ?= 0
 NO_DOTENV       ?=
 BUILD           := .objs
+PROF_DIR        := $(BUILD)/prof
+REPORT_DIR      ?= report
+
+ifeq ($(origin CC),default)
+CC := clang
+endif
+HOST_CC         ?= $(CC)
+LLVM_COV        ?= llvm-cov
+LLVM_PROFDATA   ?= llvm-profdata
+LCOV2COBERTURA  ?= lcov2xml
 
 CORE_SRCS        := $(wildcard src/lib/*.c src/models/*.c)
 APP_SRCS         := $(CORE_SRCS) src/main.c $(wildcard src/views/*.c src/middleware/*.c src/controllers/*.c)
@@ -23,7 +34,9 @@ SQLITE_LIBS := $(shell pkg-config --libs sqlite3 2>/dev/null)
 # argon2 ships no pkg-config file on Debian. -lm: log() used but unrecorded.
 EXTRA_LIBS := -largon2 -lm
 
-ifeq ($(DEBUG),1)
+ifeq ($(COVERAGE),1)
+OPTFLAGS := -g -O0
+else ifeq ($(DEBUG),1)
 OPTFLAGS := -g -O0
 else
 OPTFLAGS := -O2 -DNDEBUG
@@ -82,6 +95,8 @@ help:
 	@echo "export            write public/cstars.md + cstars.sql (or \$$EXPORT_DIR)"
 	@echo "import-sql        restore content from public/cstars.sql (or \$$IMPORT_SQL)"
 	@echo "locales           compile po/*.po into locale/*/LC_MESSAGES/*.mo"
+	@echo "test              build and run Unity unit tests"
+	@echo "coverage          clang coverage → $(REPORT_DIR)/coverage.xml (Cobertura)"
 	@echo "clean             remove objects and binaries"
 
 -include $(DEPS)
@@ -90,49 +105,54 @@ help:
 UNITY_SRC   := vendor/unity/unity.c
 # Enable UNITY_SUPPORT_64 due to long long / INT64 asserts in 32-bit builds
 TEST_CFLAGS := $(CFLAGS) -Ivendor/unity -DUNITY_SUPPORT_64
+TEST_LDFLAGS :=
+ifeq ($(COVERAGE),1)
+TEST_CFLAGS  += -fprofile-instr-generate -fcoverage-mapping
+TEST_LDFLAGS += -fprofile-instr-generate
+endif
 DB_LIBS     := $(SQLITE_LIBS) $(EXTRA_LIBS)
 
 # Unit tests (no filesystem I/O)
 $(BUILD)/tests/test_strutil: tests/test_strutil.c $(UNITY_SRC) \
     src/lib/strutil.c src/lib/xmalloc.c
 	@mkdir -p $(@D)
-	$(CC) $(TEST_CFLAGS) -o $@ $^
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^
 
 $(BUILD)/tests/test_validate: tests/test_validate.c $(UNITY_SRC) \
     src/lib/validate.c src/lib/strutil.c src/lib/xmalloc.c
 	@mkdir -p $(@D)
-	$(CC) $(TEST_CFLAGS) -o $@ $^
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^
 
 $(BUILD)/tests/test_wbuf: tests/test_wbuf.c $(UNITY_SRC) \
     src/lib/wbuf.c src/lib/xmalloc.c
 	@mkdir -p $(@D)
-	$(CC) $(TEST_CFLAGS) -o $@ $^
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^
 
 $(BUILD)/tests/test_form: tests/test_form.c $(UNITY_SRC) \
     src/lib/form.c src/lib/xmalloc.c
 	@mkdir -p $(@D)
-	$(CC) $(TEST_CFLAGS) -o $@ $^
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^
 
 $(BUILD)/tests/test_helpers: tests/test_helpers.c $(UNITY_SRC) \
     src/lib/helpers.c src/lib/wbuf.c src/lib/xmalloc.c
 	@mkdir -p $(@D)
-	$(CC) $(TEST_CFLAGS) -o $@ $^
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^
 
 $(BUILD)/tests/test_check_backoff: tests/test_check_backoff.c $(UNITY_SRC) \
     src/lib/check_backoff.c
 	@mkdir -p $(@D)
-	$(CC) $(TEST_CFLAGS) -o $@ $^
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^
 
 $(BUILD)/tests/test_translit: tests/test_translit.c $(UNITY_SRC) \
     src/lib/translit.c
 	@mkdir -p $(@D)
-	$(CC) $(TEST_CFLAGS) -o $@ $^
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^
 
 $(BUILD)/tests/test_store: tests/test_store.c $(UNITY_SRC) \
     src/lib/store.c src/lib/strutil.c src/lib/translit.c src/lib/wbuf.c \
     src/lib/xmalloc.c
 	@mkdir -p $(@D)
-	$(CC) $(TEST_CFLAGS) -o $@ $^
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^
 
 # Model/integration tests (tmpdir fixture + SQLite)
 MODEL_COMMON := src/lib/db.c src/lib/store.c src/lib/strutil.c \
@@ -142,42 +162,42 @@ $(BUILD)/tests/test_source_model: tests/test_source_model.c $(UNITY_SRC) \
     src/models/source.c src/models/category.c src/models/swh_cache.c \
     $(MODEL_COMMON) src/lib/validate.c
 	@mkdir -p $(@D)
-	$(CC) $(TEST_CFLAGS) -o $@ $^ $(DB_LIBS)
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^ $(DB_LIBS)
 
 $(BUILD)/tests/test_category_model: tests/test_category_model.c $(UNITY_SRC) \
     src/models/category.c src/models/source.c src/models/swh_cache.c \
     $(MODEL_COMMON) src/lib/validate.c
 	@mkdir -p $(@D)
-	$(CC) $(TEST_CFLAGS) -o $@ $^ $(DB_LIBS)
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^ $(DB_LIBS)
 
 $(BUILD)/tests/test_source_filter: tests/test_source_filter.c $(UNITY_SRC) \
     src/models/source.c src/models/category.c src/models/swh_cache.c \
     $(MODEL_COMMON) src/lib/validate.c
 	@mkdir -p $(@D)
-	$(CC) $(TEST_CFLAGS) -o $@ $^ $(DB_LIBS)
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^ $(DB_LIBS)
 
 $(BUILD)/tests/test_admin_model: tests/test_admin_model.c $(UNITY_SRC) \
     src/models/admin.c $(MODEL_COMMON)
 	@mkdir -p $(@D)
-	$(CC) $(TEST_CFLAGS) -o $@ $^ $(DB_LIBS)
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^ $(DB_LIBS)
 
 $(BUILD)/tests/test_i18n_gettext: tests/test_i18n_gettext.c $(UNITY_SRC) \
     src/lib/i18n.c src/lib/strutil.c src/lib/wbuf.c src/lib/xmalloc.c \
     src/lib/helpers.c src/lib/store.c src/lib/translit.c
 	@mkdir -p $(@D)
-	$(CC) $(TEST_CFLAGS) -o $@ $^
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^
 
 $(BUILD)/tests/test_readme_sql: tests/test_readme_sql.c $(UNITY_SRC) \
     src/lib/readme.c src/models/source.c src/models/category.c \
     src/models/swh_cache.c $(MODEL_COMMON) src/lib/swh_client.c \
     src/lib/validate.c
 	@mkdir -p $(@D)
-	$(CC) $(TEST_CFLAGS) -o $@ $^ $(CURL_LIBS) $(DB_LIBS)
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^ $(CURL_LIBS) $(DB_LIBS)
 
 $(BUILD)/tests/test_swh_cache_model: tests/test_swh_cache_model.c $(UNITY_SRC) \
     src/models/swh_cache.c $(MODEL_COMMON)
 	@mkdir -p $(@D)
-	$(CC) $(TEST_CFLAGS) -o $@ $^ $(DB_LIBS)
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^ $(DB_LIBS)
 
 TEST_BINS := \
     $(BUILD)/tests/test_strutil \
@@ -197,16 +217,47 @@ TEST_BINS := \
     $(BUILD)/tests/test_readme_sql
 
 test: $(TEST_BINS)
+	@mkdir -p $(PROF_DIR)
 	@passed=0; failed=0; \
 	for t in $(TEST_BINS); do \
+		if [ "$(COVERAGE)" = "1" ]; then \
+			export LLVM_PROFILE_FILE="$(CURDIR)/$(PROF_DIR)/$$(basename $$t).profraw"; \
+		fi; \
 		if $$t; then passed=$$((passed+1)); else failed=$$((failed+1)); fi; \
 	done; \
 	echo ""; echo "Results: $$passed passed, $$failed failed."; \
 	[ "$$failed" = "0" ]
 
+coverage:
+	$(MAKE) clean
+	env -u CFLAGS -u LDFLAGS $(MAKE) COVERAGE=1 CC=$(HOST_CC) test
+	@mkdir -p $(REPORT_DIR) $(PROF_DIR)
+	$(LLVM_PROFDATA) merge -sparse $(PROF_DIR)/*.profraw \
+		-o $(PROF_DIR)/coverage.profdata
+	$(LLVM_COV) export -format=lcov \
+		-instr-profile=$(PROF_DIR)/coverage.profdata \
+		$(addprefix -object=,$(TEST_BINS)) \
+		> $(REPORT_DIR)/coverage.lcov
+	$(LCOV2COBERTURA) -b $(CURDIR) \
+		-e '^(tests|vendor|\.objs)/' \
+		-o $(REPORT_DIR)/coverage.xml \
+		$(REPORT_DIR)/coverage.lcov
+	@echo "coverage: wrote $(REPORT_DIR)/coverage.xml"
+
 # --- SonarQube ---
 SCAN_STD ?= c99
-SCAN_INCLUDES ?= -Isrc/includes -Ivendor/optparse
+# Include ecewo/system headers so cppcheck/sonar-cxx resolve external includes
+# (same idea as portfolio: pass real -I paths instead of ignoring missingInclude).
+comma := ,
+PKG_SCAN_CFLAGS := $(shell pkg-config --cflags-only-I $(PKGS) 2>/dev/null)
+CLANG_RESOURCE_INCLUDE := $(shell $(CC) -print-resource-dir 2>/dev/null)/include
+DEB_HOST_MULTIARCH := $(shell dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null)
+# Strip -I for sonar.cxx.includeDirectories (comma-separated).
+PKG_SCAN_INCDIRS := $(shell pkg-config --cflags-only-I $(PKGS) 2>/dev/null | tr ' ' '\n' | sed -n 's/^-I//p' | paste -sd, -)
+SCAN_INCLUDES ?= -Isrc/includes -Ivendor/optparse $(PKG_SCAN_CFLAGS) \
+	-I/usr/include -I/usr/include/$(DEB_HOST_MULTIARCH) \
+	-I$(CLANG_RESOURCE_INCLUDE)
+SONAR_CXX_INCLUDES ?= src,src/includes$(if $(PKG_SCAN_INCDIRS),$(comma)$(PKG_SCAN_INCDIRS)),/usr/include,/usr/include/$(DEB_HOST_MULTIARCH),$(CLANG_RESOURCE_INCLUDE)
 
 ifneq ($(NO_DOTENV),true)
 ifneq (,$(wildcard ./.env))

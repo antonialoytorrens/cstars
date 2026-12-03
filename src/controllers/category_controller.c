@@ -210,12 +210,47 @@ route_category_get(ecewo_request_t *req, ecewo_response_t *res)
 	view_render(req, res, ECEWO_OK, v);
 }
 
+static void
+category_apply_form_fields(struct category *c, const struct form *form)
+{
+	if (v_category_name(form_get(form, "name")))
+		str_lcpy(c->name, form_get(form, "name"), sizeof(c->name));
+
+	if (v_text(form_get(form, "description"), TEXT_MAX_LEN))
+		str_lcpy(c->description, form_get(form, "description"),
+		    sizeof(c->description));
+
+	if (v_color(form_get(form, "color")))
+		str_lcpy(c->color, form_get(form, "color"), sizeof(c->color));
+}
+
+/* Returns 1 if handled (redirect or error already sent). */
+static int
+category_handle_delete(ecewo_request_t *req, ecewo_response_t *res,
+    struct form *form, const char *slug, const char *lang)
+{
+	const char	*method = form_get(form, "_method");
+
+	if (method == NULL || strcasecmp(method, "delete") != 0)
+		return (0);
+
+	if (category_delete(slug) == -1) {
+		form_free(form);
+		view_error(req, res, ECEWO_CONFLICT,
+		    i18n_t(lang, "errors.category_in_use"));
+		return (1);
+	}
+	form_free(form);
+	view_redirect(res, "/categories");
+	return (1);
+}
+
 void
 route_category_post(ecewo_request_t *req, ecewo_response_t *res)
 {
 	struct form	 form;
 	struct category	 c;
-	const char	*slug, *method, *lang;
+	const char	*slug, *lang;
 
 	if (!require_auth(req, res))
 		return;
@@ -247,30 +282,10 @@ route_category_post(ecewo_request_t *req, ecewo_response_t *res)
 		return;
 	}
 
-	method = form_get(&form, "_method");
-
-	if (method != NULL && !strcasecmp(method, "delete")) {
-		if (category_delete(slug) == -1) {
-			form_free(&form);
-			view_error(req, res, ECEWO_CONFLICT,
-			    i18n_t(lang, "errors.category_in_use"));
-			return;
-		}
-		form_free(&form);
-		view_redirect(res, "/categories");
+	if (category_handle_delete(req, res, &form, slug, lang))
 		return;
-	}
 
-	if (v_category_name(form_get(&form, "name")))
-		str_lcpy(c.name, form_get(&form, "name"), sizeof(c.name));
-
-	if (v_text(form_get(&form, "description"), TEXT_MAX_LEN))
-		str_lcpy(c.description, form_get(&form, "description"),
-		    sizeof(c.description));
-
-	if (v_color(form_get(&form, "color")))
-		str_lcpy(c.color, form_get(&form, "color"), sizeof(c.color));
-
+	category_apply_form_fields(&c, &form);
 	category_write(&c);
 	form_free(&form);
 	view_redirect(res, "/categories");

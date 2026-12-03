@@ -242,45 +242,57 @@ struct page_window {
 	size_t	total_pages;
 };
 
+/* Anything not in PAGE_SIZES -- including the retired "all" -- falls
+ * back to the default rather than erroring, so old bookmarks still
+ * resolve. The cap also keeps a full page of bulk checkboxes inside
+ * FORM_MAX_FIELDS. */
+static size_t
+parse_per_page(const char *pp)
+{
+	int	err;
+	long	v;
+	size_t	i;
+
+	if (pp == NULL)
+		return (DEFAULT_PAGE_SIZE);
+
+	v = (long)str_tonum(pp, 10, 1, 100000, &err);
+	if (err != STR_OK)
+		return (DEFAULT_PAGE_SIZE);
+
+	for (i = 0; i < PAGE_SIZES_COUNT; i++) {
+		if ((size_t)v == PAGE_SIZES[i])
+			return ((size_t)v);
+	}
+	return (DEFAULT_PAGE_SIZE);
+}
+
+static size_t
+parse_page_num(const char *pg, size_t total_pages)
+{
+	int	err;
+	long	v;
+	size_t	page = 1;
+
+	if (pg != NULL) {
+		v = (long)str_tonum(pg, 10, 1, 1000000, &err);
+		if (err == STR_OK)
+			page = (size_t)v;
+	}
+	if (page > total_pages)
+		page = total_pages;
+	return (page);
+}
+
 static struct page_window
 compute_page_window(ecewo_request_t *req, size_t total)
 {
 	struct page_window	w = { 0 };
-	const char		*pp = ecewo_query(req, "per_page");
-	const char		*pg = ecewo_query(req, "page");
-	int			err;
-	long			v;
 
-	/* Anything not in PAGE_SIZES -- including the retired "all" -- falls
-	 * back to the default rather than erroring, so old bookmarks still
-	 * resolve. The cap also keeps a full page of bulk checkboxes inside
-	 * FORM_MAX_FIELDS. */
-	w.per_page = DEFAULT_PAGE_SIZE;
-	if (pp != NULL) {
-		v = (long)str_tonum(pp, 10, 1, 100000, &err);
-		if (err == STR_OK) {
-			size_t	i;
-
-			for (i = 0; i < PAGE_SIZES_COUNT; i++) {
-				if ((size_t)v == PAGE_SIZES[i]) {
-					w.per_page = (size_t)v;
-					break;
-				}
-			}
-		}
-	}
-
+	w.per_page = parse_per_page(ecewo_query(req, "per_page"));
 	w.total_pages = (total == 0) ? 1 :
 	    (total + w.per_page - 1) / w.per_page;
-
-	w.page = 1;
-	if (pg != NULL) {
-		v = (long)str_tonum(pg, 10, 1, 1000000, &err);
-		if (err == STR_OK)
-			w.page = (size_t)v;
-	}
-	if (w.page > w.total_pages)
-		w.page = w.total_pages;
+	w.page = parse_page_num(ecewo_query(req, "page"), w.total_pages);
 
 	w.start = (w.page - 1) * w.per_page;
 	w.end = w.start + w.per_page;
@@ -292,47 +304,178 @@ compute_page_window(ecewo_request_t *req, size_t total)
 	return (w);
 }
 
+static void
+render_pager_sizes(struct wbuf *out, const char *path, const char *extra_qs,
+    size_t per_page)
+{
+	size_t	i;
+
+	buf_lit(out, "<div class=\"pager-sizes\">");
+	for (i = 0; i < PAGE_SIZES_COUNT; i++) {
+		wbuf_appendf(out, "<a class=\"pager-size%s\" href=\"%s?%s%s"
+		    "per_page=%zu\">%zu</a>",
+		    (per_page == PAGE_SIZES[i]) ? " is-active" : "",
+		    path, extra_qs != NULL ? extra_qs : "",
+		    extra_qs != NULL ? "&" : "", PAGE_SIZES[i], PAGE_SIZES[i]);
+	}
+	buf_lit(out, "</div>\n");
+}
+
+static void
+render_pager_nav(struct wbuf *out, const char *path, const char *extra_qs,
+    struct page_window w, const char *lang)
+{
+	const char	*prev = i18n_t(lang, "pager.prev");
+	const char	*next = i18n_t(lang, "pager.next");
+
+	if (w.total_pages <= 1)
+		return;
+
+	buf_lit(out, "<div class=\"pager-nav\">");
+	if (w.page > 1) {
+		wbuf_appendf(out, "<a href=\"%s?%s%sper_page=%zu&page=%zu\">",
+		    path, extra_qs != NULL ? extra_qs : "",
+		    extra_qs != NULL ? "&" : "", w.per_page, w.page - 1);
+		html_escape(out, prev, strlen(prev));
+		buf_lit(out, "</a>");
+	}
+	wbuf_appendf(out, "<span class=\"pager-status\">%zu / %zu</span>",
+	    w.page, w.total_pages);
+	if (w.page < w.total_pages) {
+		wbuf_appendf(out, "<a href=\"%s?%s%sper_page=%zu&page=%zu\">",
+		    path, extra_qs != NULL ? extra_qs : "",
+		    extra_qs != NULL ? "&" : "", w.per_page, w.page + 1);
+		html_escape(out, next, strlen(next));
+		buf_lit(out, "</a>");
+	}
+	buf_lit(out, "</div>\n");
+}
+
 /* extra_qs: already-encoded "key=value" to keep across page links (e.g. a
  * category filter), or NULL. */
 static void
 render_pagination(struct wbuf *out, const char *path, const char *extra_qs,
     struct page_window w, const char *lang)
 {
-	size_t		i;
-	const char	*prev = i18n_t(lang, "pager.prev");
-	const char	*next = i18n_t(lang, "pager.next");
-
-	buf_lit(out, "<div class=\"pager\">\n<div class=\"pager-sizes\">");
-	for (i = 0; i < PAGE_SIZES_COUNT; i++) {
-		wbuf_appendf(out, "<a class=\"pager-size%s\" href=\"%s?%s%s"
-		    "per_page=%zu\">%zu</a>",
-		    (w.per_page == PAGE_SIZES[i]) ? " is-active" : "",
-		    path, extra_qs != NULL ? extra_qs : "",
-		    extra_qs != NULL ? "&" : "", PAGE_SIZES[i], PAGE_SIZES[i]);
-	}
+	buf_lit(out, "<div class=\"pager\">\n");
+	render_pager_sizes(out, path, extra_qs, w.per_page);
+	render_pager_nav(out, path, extra_qs, w, lang);
 	buf_lit(out, "</div>\n");
+}
 
-	if (w.total_pages > 1) {
-		buf_lit(out, "<div class=\"pager-nav\">");
-		if (w.page > 1) {
-			wbuf_appendf(out, "<a href=\"%s?%s%sper_page=%zu&page=%zu\">",
-			    path, extra_qs != NULL ? extra_qs : "",
-			    extra_qs != NULL ? "&" : "", w.per_page, w.page - 1);
-			html_escape(out, prev, strlen(prev));
-			buf_lit(out, "</a>");
-		}
-		wbuf_appendf(out, "<span class=\"pager-status\">%zu / %zu</span>",
-		    w.page, w.total_pages);
-		if (w.page < w.total_pages) {
-			wbuf_appendf(out, "<a href=\"%s?%s%sper_page=%zu&page=%zu\">",
-			    path, extra_qs != NULL ? extra_qs : "",
-			    extra_qs != NULL ? "&" : "", w.per_page, w.page + 1);
-			html_escape(out, next, strlen(next));
-			buf_lit(out, "</a>");
-		}
-		buf_lit(out, "</div>\n");
+static void
+parse_list_filters(ecewo_request_t *req, char *filter, size_t filter_len,
+    char *q, size_t q_len)
+{
+	const char	*filter_raw, *q_raw;
+
+	filter[0] = '\0';
+	filter_raw = ecewo_query(req, "category");
+	if (filter_raw != NULL && v_slug(filter_raw))
+		str_lcpy(filter, filter_raw, filter_len);
+
+	q[0] = '\0';
+	q_raw = ecewo_query(req, "q");
+	if (q_raw != NULL)
+		str_lcpy(q, q_raw, q_len);
+}
+
+static size_t
+collect_matched_sources(const struct source *srcs, size_t n,
+    const char *filter, const char *q, size_t *matched)
+{
+	size_t	i, nmatched = 0;
+
+	for (i = 0; i < n; i++) {
+		if (source_matches_filter(&srcs[i], filter, q))
+			matched[nmatched++] = i;
 	}
-	buf_lit(out, "</div>\n");
+	return (nmatched);
+}
+
+static void
+render_source_rows(struct wbuf *rows, const struct source *srcs,
+    const size_t *matched, size_t nmatched, struct page_window w,
+    const struct category *cats, size_t ncat, const char *lang)
+{
+	size_t	i;
+
+	for (i = w.start; i < w.end; i++)
+		render_source_row(rows, &srcs[matched[i]], cats, ncat, lang);
+	if (nmatched == 0) {
+		const char	*empty = i18n_t(lang, "sources.empty");
+
+		buf_lit(rows, "<p class=\"empty\">");
+		html_escape(rows, empty, strlen(empty));
+		buf_lit(rows, "</p>\n");
+	}
+}
+
+/* Both are re-embedded into href query strings on the pager and the
+ * search box's own value -- url_encode_str() (not just html_escape())
+ * so an '&' or '"' in a search term can't inject a bogus query param
+ * or break out of an attribute. */
+static void
+build_list_extra_qs(struct wbuf *qsbuf, const char *filter, const char *q)
+{
+	if (filter[0] != '\0') {
+		char	*enc = url_encode_str(filter);
+
+		wbuf_appendf(qsbuf, "category=%s", enc);
+		free(enc);
+	}
+	if (q[0] != '\0') {
+		char	*enc = url_encode_str(q);
+
+		wbuf_appendf(qsbuf, "%sq=%s", qsbuf->offset ? "&" : "", enc);
+		free(enc);
+	}
+}
+
+/* Plain <option> list for the bulk-assign <select> -- existing
+ * categories only, bulk actions don't create new ones. */
+static void
+render_bulk_category_options(struct wbuf *out, const struct category *cats,
+    size_t ncat)
+{
+	size_t	i;
+
+	for (i = 0; i < ncat; i++) {
+		if (!strcmp(cats[i].slug, UNCATEGORIZED_SLUG))
+			continue;
+		buf_lit(out, "<option value=\"");
+		html_escape(out, cats[i].slug, strlen(cats[i].slug));
+		buf_lit(out, "\">");
+		html_escape(out, cats[i].name, strlen(cats[i].name));
+		buf_lit(out, "</option>\n");
+	}
+}
+
+static void
+fill_sources_list_view(struct view *v, const char *lang, size_t nmatched,
+    const char *q, const char *filter, const char *page_raw,
+    const char *per_page_raw, struct wbuf *sidebar, struct wbuf *rows,
+    struct wbuf *pager, struct wbuf *bulk_opts)
+{
+	view_title(v, i18n_t(lang, "sources.title"));
+	view_setf(v, "LEDE", i18n_t(lang, "sources.lede_fmt"), nmatched);
+	view_setf(v, "BULK_SELECT_ALL_LABEL",
+	    i18n_t(lang, "sources.bulk_select_all_matching_fmt"), nmatched);
+	view_setf(v, "BULK_ADD_ALL_LABEL",
+	    i18n_t(lang, "sources.bulk_add_category_all_fmt"), nmatched);
+	view_setf(v, "BULK_DELETE_ALL_LABEL",
+	    i18n_t(lang, "sources.bulk_delete_all_fmt"), nmatched);
+	view_setf(v, "BULK_DELETE_ALL_CONFIRM",
+	    i18n_t(lang, "sources.bulk_confirm_delete_all_fmt"), nmatched);
+	view_set(v, "QUERY", q);
+	view_set(v, "CATEGORY", filter);
+	view_set(v, "PAGE", page_raw != NULL ? page_raw : "");
+	view_set(v, "PER_PAGE", per_page_raw != NULL ? per_page_raw : "");
+	view_set_raw(v, "SIDEBAR", sidebar->data, sidebar->offset);
+	view_set_raw(v, "ROWS", rows->data, rows->offset);
+	view_set_raw(v, "PAGER", pager->data, pager->offset);
+	view_set_raw(v, "BULK_CATEGORY_OPTIONS", bulk_opts->data,
+	    bulk_opts->offset);
 }
 
 void
@@ -340,30 +483,20 @@ route_sources_list(ecewo_request_t *req, ecewo_response_t *res)
 {
 	struct source	*srcs;
 	struct category	*cats = NULL;
-	size_t		 n, ncat = 0, i, nmatched;
+	size_t		 n, ncat = 0, nmatched;
 	size_t		*matched;
 	struct wbuf	 rows, sidebar, pager, qsbuf, bulk_opts;
 	struct view	*v;
-	const char	*filter_raw, *q_raw, *page_raw, *per_page_raw, *lang;
+	const char	*page_raw, *per_page_raw, *lang, *extra_qs;
 	char		 filter[NAME_MAX_LEN];
 	char		 q[256];
-	const char	*extra_qs;
 	struct page_window w;
 
 	if (!require_auth(req, res))
 		return;
 
 	lang = ctx_lang(req);
-
-	filter_raw = ecewo_query(req, "category");
-	filter[0] = '\0';
-	if (filter_raw != NULL && v_slug(filter_raw))
-		str_lcpy(filter, filter_raw, sizeof(filter));
-
-	q_raw = ecewo_query(req, "q");
-	q[0] = '\0';
-	if (q_raw != NULL)
-		str_lcpy(q, q_raw, sizeof(q));
+	parse_list_filters(req, filter, sizeof(filter), q, sizeof(q));
 
 	/* Raw, unvalidated echo-back for the bulk-form hidden fields --
 	 * compute_page_window() re-validates them on the next GET anyway. */
@@ -383,85 +516,31 @@ route_sources_list(ecewo_request_t *req, ecewo_response_t *res)
 	render_category_sidebar(&sidebar, cats, ncat, srcs, n, filter, lang);
 
 	matched = xmalloc((n ? n : 1) * sizeof(*matched));
-	nmatched = 0;
-	for (i = 0; i < n; i++) {
-		if (source_matches_filter(&srcs[i], filter, q))
-			matched[nmatched++] = i;
-	}
-
+	nmatched = collect_matched_sources(srcs, n, filter, q, matched);
 	w = compute_page_window(req, nmatched);
 
 	wbuf_init(&rows, 4096);
-	for (i = w.start; i < w.end; i++)
-		render_source_row(&rows, &srcs[matched[i]], cats, ncat, lang);
-	if (nmatched == 0) {
-		const char	*empty = i18n_t(lang, "sources.empty");
-
-		buf_lit(&rows, "<p class=\"empty\">");
-		html_escape(&rows, empty, strlen(empty));
-		buf_lit(&rows, "</p>\n");
-	}
+	render_source_rows(&rows, srcs, matched, nmatched, w, cats, ncat, lang);
 	free(matched);
 
-	/* Both are re-embedded into href query strings on the pager and the
-	 * search box's own value -- url_encode_str() (not just html_escape())
-	 * so an '&' or '"' in a search term can't inject a bogus query param
-	 * or break out of an attribute. */
 	wbuf_init(&qsbuf, 128);
-	if (filter[0] != '\0') {
-		char	*enc = url_encode_str(filter);
-
-		wbuf_appendf(&qsbuf, "category=%s", enc);
-		free(enc);
-	}
-	if (q[0] != '\0') {
-		char	*enc = url_encode_str(q);
-
-		wbuf_appendf(&qsbuf, "%sq=%s", qsbuf.offset ? "&" : "", enc);
-		free(enc);
-	}
+	build_list_extra_qs(&qsbuf, filter, q);
 	extra_qs = qsbuf.offset ? (char *)wbuf_stringify(&qsbuf, NULL) : NULL;
 
 	wbuf_init(&pager, 512);
 	render_pagination(&pager, "/sources", extra_qs, w, lang);
 	wbuf_cleanup(&qsbuf);
 
-	/* Plain <option> list for the bulk-assign <select> -- existing
-	 * categories only, bulk actions don't create new ones. */
 	wbuf_init(&bulk_opts, 512);
-	for (i = 0; i < ncat; i++) {
-		if (!strcmp(cats[i].slug, UNCATEGORIZED_SLUG))
-			continue;
-		buf_lit(&bulk_opts, "<option value=\"");
-		html_escape(&bulk_opts, cats[i].slug, strlen(cats[i].slug));
-		buf_lit(&bulk_opts, "\">");
-		html_escape(&bulk_opts, cats[i].name, strlen(cats[i].name));
-		buf_lit(&bulk_opts, "</option>\n");
-	}
+	render_bulk_category_options(&bulk_opts, cats, ncat);
 
 	source_list_free(srcs);
 	if (cats != NULL)
 		category_list_free(cats);
 
 	v = view_new("sources.html");
-	view_title(v, i18n_t(lang, "sources.title"));
-	view_setf(v, "LEDE", i18n_t(lang, "sources.lede_fmt"), nmatched);
-	view_setf(v, "BULK_SELECT_ALL_LABEL",
-	    i18n_t(lang, "sources.bulk_select_all_matching_fmt"), nmatched);
-	view_setf(v, "BULK_ADD_ALL_LABEL",
-	    i18n_t(lang, "sources.bulk_add_category_all_fmt"), nmatched);
-	view_setf(v, "BULK_DELETE_ALL_LABEL",
-	    i18n_t(lang, "sources.bulk_delete_all_fmt"), nmatched);
-	view_setf(v, "BULK_DELETE_ALL_CONFIRM",
-	    i18n_t(lang, "sources.bulk_confirm_delete_all_fmt"), nmatched);
-	view_set(v, "QUERY", q);
-	view_set(v, "CATEGORY", filter);
-	view_set(v, "PAGE", page_raw != NULL ? page_raw : "");
-	view_set(v, "PER_PAGE", per_page_raw != NULL ? per_page_raw : "");
-	view_set_raw(v, "SIDEBAR", sidebar.data, sidebar.offset);
-	view_set_raw(v, "ROWS", rows.data, rows.offset);
-	view_set_raw(v, "PAGER", pager.data, pager.offset);
-	view_set_raw(v, "BULK_CATEGORY_OPTIONS", bulk_opts.data, bulk_opts.offset);
+	fill_sources_list_view(v, lang, nmatched, q, filter, page_raw,
+	    per_page_raw, &sidebar, &rows, &pager, &bulk_opts);
 	wbuf_cleanup(&sidebar);
 	wbuf_cleanup(&rows);
 	wbuf_cleanup(&pager);
@@ -521,6 +600,114 @@ route_source_get(ecewo_request_t *req, ecewo_response_t *res)
 	view_render(req, res, ECEWO_OK, v);
 }
 
+static void
+source_apply_text_fields(struct source *s, const struct form *form)
+{
+	if (v_text(form_get(form, "name"), NAME_MAX_LEN))
+		str_lcpy(s->name, form_get(form, "name"), sizeof(s->name));
+	if (v_text(form_get(form, "description"), TEXT_MAX_LEN))
+		str_lcpy(s->description, form_get(form, "description"),
+		    sizeof(s->description));
+	if (v_text(form_get(form, "notes"), TEXT_MAX_LEN))
+		str_lcpy(s->notes, form_get(form, "notes"), sizeof(s->notes));
+}
+
+static void
+source_apply_categories_form(struct source *s, const struct form *form,
+    int replace)
+{
+	const char	*picked[SOURCE_MAX_CATEGORIES];
+	int		 npicked, i;
+
+	npicked = form_get_all(form, "categories", picked,
+	    SOURCE_MAX_CATEGORIES);
+	if (replace)
+		s->category_count = 0;
+	for (i = 0; i < npicked; i++) {
+		if (v_slug(picked[i]))
+			source_add_category(s, picked[i]);
+	}
+}
+
+static void
+source_refresh_swh(struct source *s, const char *url)
+{
+	struct swh_result	swh;
+
+	if (swh_cache_get(url, &s->swh_status, &s->swh_checked_at,
+	    NULL) == -1 &&
+	    swh_check_origin(url, app_cfg.swh_token, &swh) == 0) {
+		s->swh_status = swh.status;
+		s->swh_checked_at = time(NULL);
+		swh_cache_set(url, s->swh_status, s->swh_checked_at, 0);
+	}
+}
+
+/*
+ * Returns 1 if the caller should stop (error already rendered, or slug
+ * rename already redirected). Returns 0 to continue with a normal write.
+ */
+static int
+source_apply_url_change(ecewo_request_t *req, ecewo_response_t *res,
+    struct form *form, struct source *s, const char *lang)
+{
+	const char		*new_url = form_get(form, "original_url");
+	char			 newslug[NAME_MAX_LEN];
+	struct source		 other;
+
+	if (new_url == NULL || strcmp(new_url, s->original_url) == 0)
+		return (0);
+
+	if (!v_url(new_url)) {
+		form_free(form);
+		view_error(req, res, ECEWO_BAD_REQUEST,
+		    i18n_t(lang, "errors.bad_original_url"));
+		return (1);
+	}
+	if (store_slugify_url(new_url, newslug, sizeof(newslug)) == -1) {
+		form_free(form);
+		view_error(req, res, ECEWO_BAD_REQUEST,
+		    i18n_t(lang, "errors.unusable_url"));
+		return (1);
+	}
+	/*
+	 * Same guard source_exists_for_url() does (slugify, read, compare)
+	 * -- inlined because a raw slug collision must be rejected even
+	 * for a different literal URL that happens to slugify the same
+	 * way, which source_exists_for_url()'s exact-URL check alone
+	 * wouldn't catch.
+	 */
+	if (strcmp(newslug, s->slug) != 0 &&
+	    source_read(newslug, &other) == 0) {
+		form_free(form);
+		view_error(req, res, ECEWO_BAD_REQUEST,
+		    i18n_t(lang, "errors.duplicate_source_url"));
+		return (1);
+	}
+
+	str_lcpy(s->original_url, new_url, sizeof(s->original_url));
+
+	/*
+	 * Stale cache entry is keyed on the old URL and irrelevant now --
+	 * check the new URL synchronously, same as source creation does.
+	 */
+	source_refresh_swh(s, new_url);
+
+	if (strcmp(newslug, s->slug) != 0) {
+		char	oldslug[NAME_MAX_LEN];
+
+		str_lcpy(oldslug, s->slug, sizeof(oldslug));
+		str_lcpy(s->slug, newslug, sizeof(s->slug));
+		s->updated_at = time(NULL);
+		source_write(s);
+		source_delete(oldslug);
+		form_free(form);
+		view_redirect(res, "/sources");
+		return (1);
+	}
+	return (0);
+}
+
 void
 route_source_post(ecewo_request_t *req, ecewo_response_t *res)
 {
@@ -558,97 +745,11 @@ route_source_post(ecewo_request_t *req, ecewo_response_t *res)
 		return;
 	}
 
-	if (v_text(form_get(&form, "name"), NAME_MAX_LEN))
-		str_lcpy(s.name, form_get(&form, "name"), sizeof(s.name));
-	if (v_text(form_get(&form, "description"), TEXT_MAX_LEN))
-		str_lcpy(s.description, form_get(&form, "description"),
-		    sizeof(s.description));
-	if (v_text(form_get(&form, "notes"), TEXT_MAX_LEN))
-		str_lcpy(s.notes, form_get(&form, "notes"), sizeof(s.notes));
+	source_apply_text_fields(&s, &form);
+	source_apply_categories_form(&s, &form, 1);
 
-	{
-		const char	*picked[SOURCE_MAX_CATEGORIES];
-		int		 npicked, i;
-
-		npicked = form_get_all(&form, "categories", picked,
-		    SOURCE_MAX_CATEGORIES);
-
-		s.category_count = 0;
-		for (i = 0; i < npicked; i++) {
-			if (v_slug(picked[i]))
-				source_add_category(&s, picked[i]);
-		}
-	}
-
-	{
-		const char	*new_url = form_get(&form, "original_url");
-
-		if (new_url != NULL && strcmp(new_url, s.original_url) != 0) {
-			char		 newslug[NAME_MAX_LEN];
-			struct source	 other;
-			struct swh_result swh;
-
-			if (!v_url(new_url)) {
-				form_free(&form);
-				view_error(req, res, ECEWO_BAD_REQUEST,
-				    i18n_t(lang, "errors.bad_original_url"));
-				return;
-			}
-			if (store_slugify_url(new_url, newslug,
-			    sizeof(newslug)) == -1) {
-				form_free(&form);
-				view_error(req, res, ECEWO_BAD_REQUEST,
-				    i18n_t(lang, "errors.unusable_url"));
-				return;
-			}
-			/*
-			 * Same guard source_exists_for_url() does (slugify,
-			 * read, compare) -- inlined because a raw slug
-			 * collision must be rejected even for a different
-			 * literal URL that happens to slugify the same way,
-			 * which source_exists_for_url()'s exact-URL check
-			 * alone wouldn't catch.
-			 */
-			if (strcmp(newslug, s.slug) != 0 &&
-			    source_read(newslug, &other) == 0) {
-				form_free(&form);
-				view_error(req, res, ECEWO_BAD_REQUEST,
-				    i18n_t(lang, "errors.duplicate_source_url"));
-				return;
-			}
-
-			str_lcpy(s.original_url, new_url,
-			    sizeof(s.original_url));
-
-			/*
-			 * Stale cache entry is keyed on the old URL and
-			 * irrelevant now -- check the new URL synchronously,
-			 * same as source creation does.
-			 */
-			if (swh_cache_get(new_url, &s.swh_status,
-			    &s.swh_checked_at, NULL) == -1 &&
-			    swh_check_origin(new_url, app_cfg.swh_token,
-			    &swh) == 0) {
-				s.swh_status = swh.status;
-				s.swh_checked_at = time(NULL);
-				swh_cache_set(new_url, s.swh_status,
-				    s.swh_checked_at, 0);
-			}
-
-			if (strcmp(newslug, s.slug) != 0) {
-				char	oldslug[NAME_MAX_LEN];
-
-				str_lcpy(oldslug, s.slug, sizeof(oldslug));
-				str_lcpy(s.slug, newslug, sizeof(s.slug));
-				s.updated_at = time(NULL);
-				source_write(&s);
-				source_delete(oldslug);
-				form_free(&form);
-				view_redirect(res, "/sources");
-				return;
-			}
-		}
-	}
+	if (source_apply_url_change(req, res, &form, &s, lang))
+		return;
 
 	s.updated_at = time(NULL);
 	source_write(&s);
@@ -671,61 +772,177 @@ route_source_post(ecewo_request_t *req, ecewo_response_t *res)
  * can apply to more than fit in one form body (see FORM_MAX_FIELDS).
  */
 static void
+bulk_parse_filters(const struct form *form, char *filter, size_t filter_len,
+    char *q, size_t q_len)
+{
+	const char	*filter_raw, *q_raw;
+
+	filter[0] = '\0';
+	filter_raw = form_get(form, "category");
+	if (filter_raw != NULL && v_slug(filter_raw))
+		str_lcpy(filter, filter_raw, filter_len);
+
+	q[0] = '\0';
+	q_raw = form_get(form, "q");
+	if (q_raw != NULL)
+		str_lcpy(q, q_raw, q_len);
+}
+
+static void
+bulk_delete_matching(struct source *srcs, size_t n, const char *filter,
+    const char *q)
+{
+	size_t	i;
+
+	for (i = 0; i < n; i++) {
+		if (source_matches_filter(&srcs[i], filter, q))
+			source_delete(srcs[i].slug);
+	}
+}
+
+static void
+bulk_add_category_matching(struct source *srcs, size_t n, const char *filter,
+    const char *q, const char *bulk_category)
+{
+	struct category	c;
+	size_t		i;
+
+	if (bulk_category == NULL || !v_slug(bulk_category) ||
+	    category_read(bulk_category, &c) != 0)
+		return;
+
+	for (i = 0; i < n; i++) {
+		if (!source_matches_filter(&srcs[i], filter, q))
+			continue;
+		source_add_category(&srcs[i], bulk_category);
+		srcs[i].updated_at = time(NULL);
+		source_write(&srcs[i]);
+	}
+}
+
+static void
 bulk_apply_all_matching(const struct form *form, const char *action)
 {
 	struct source	*srcs;
-	size_t		 n, i;
+	size_t		 n;
 	char		 filter[NAME_MAX_LEN];
 	char		 q[256];
-	const char	*filter_raw, *q_raw;
 
-	filter_raw = form_get(form, "category");
-	filter[0] = '\0';
-	if (filter_raw != NULL && v_slug(filter_raw))
-		str_lcpy(filter, filter_raw, sizeof(filter));
-
-	q_raw = form_get(form, "q");
-	q[0] = '\0';
-	if (q_raw != NULL)
-		str_lcpy(q, q_raw, sizeof(q));
+	bulk_parse_filters(form, filter, sizeof(filter), q, sizeof(q));
 
 	if (source_list(&srcs, &n) == -1)
 		return;
 
-	if (action != NULL && !strcmp(action, "delete")) {
-		for (i = 0; i < n; i++) {
-			if (source_matches_filter(&srcs[i], filter, q))
-				source_delete(srcs[i].slug);
-		}
-	} else if (action != NULL && !strcmp(action, "add_category")) {
-		struct category	c;
-		const char	*bulk_category;
-
-		bulk_category = form_get(form, "bulk_category");
-		if (bulk_category != NULL && v_slug(bulk_category) &&
-		    category_read(bulk_category, &c) == 0) {
-			for (i = 0; i < n; i++) {
-				if (!source_matches_filter(&srcs[i], filter, q))
-					continue;
-				source_add_category(&srcs[i], bulk_category);
-				srcs[i].updated_at = time(NULL);
-				source_write(&srcs[i]);
-			}
-		}
-	}
+	if (action != NULL && !strcmp(action, "delete"))
+		bulk_delete_matching(srcs, n, filter, q);
+	else if (action != NULL && !strcmp(action, "add_category"))
+		bulk_add_category_matching(srcs, n, filter, q,
+		    form_get(form, "bulk_category"));
 
 	source_list_free(srcs);
+}
+
+static void
+bulk_delete_selected(const char **slugs, int nslugs)
+{
+	int	i;
+
+	for (i = 0; i < nslugs; i++) {
+		if (v_slug(slugs[i]))
+			source_delete(slugs[i]);
+	}
+}
+
+static void
+bulk_add_category_selected(const char **slugs, int nslugs,
+    const char *bulk_category)
+{
+	struct category	c;
+	int		i;
+
+	if (bulk_category == NULL || !v_slug(bulk_category) ||
+	    category_read(bulk_category, &c) != 0)
+		return;
+
+	for (i = 0; i < nslugs; i++) {
+		struct source	s;
+
+		if (!v_slug(slugs[i]) || source_read(slugs[i], &s) == -1)
+			continue;
+		source_add_category(&s, bulk_category);
+		s.updated_at = time(NULL);
+		source_write(&s);
+	}
+}
+
+static void
+bulk_apply_selected(const struct form *form, const char *action)
+{
+	const char	*slugs[MAX_BULK_SLUGS];
+	int		 nslugs;
+
+	if (action == NULL)
+		return;
+
+	nslugs = form_get_all(form, "slugs", slugs, MAX_BULK_SLUGS);
+	if (!strcmp(action, "delete"))
+		bulk_delete_selected(slugs, nslugs);
+	else if (!strcmp(action, "add_category"))
+		bulk_add_category_selected(slugs, nslugs,
+		    form_get(form, "bulk_category"));
+}
+
+static void
+bulk_append_query(struct wbuf *target, char *sep, const char *key,
+    const char *value, int encode)
+{
+	if (value == NULL || value[0] == '\0')
+		return;
+
+	if (encode) {
+		char	*enc = url_encode_str(value);
+
+		wbuf_appendf(target, "%c%s=%s", *sep, key, enc);
+		free(enc);
+	} else {
+		wbuf_appendf(target, "%c%s=%s", *sep, key, value);
+	}
+	*sep = '&';
+}
+
+/* Preserve the current filter/page across the redirect, same as the
+ * search box already does. */
+static void
+bulk_build_redirect(struct wbuf *target, const struct form *form)
+{
+	const char	*category, *q, *page, *per_page;
+	char		 sep = '?';
+
+	category = form_get(form, "category");
+	q = form_get(form, "q");
+	page = form_get(form, "page");
+	per_page = form_get(form, "per_page");
+
+	buf_lit(target, "/sources");
+	if ((category == NULL || category[0] == '\0') &&
+	    (q == NULL || q[0] == '\0') &&
+	    (page == NULL || page[0] == '\0') &&
+	    (per_page == NULL || per_page[0] == '\0'))
+		return;
+
+	if (category != NULL && category[0] != '\0' && v_slug(category))
+		bulk_append_query(target, &sep, "category", category, 0);
+	bulk_append_query(target, &sep, "q", q, 1);
+	bulk_append_query(target, &sep, "per_page", per_page, 1);
+	bulk_append_query(target, &sep, "page", page, 1);
 }
 
 void
 route_sources_bulk(ecewo_request_t *req, ecewo_response_t *res)
 {
 	struct form	 form;
-	const char	*slugs[MAX_BULK_SLUGS];
-	int		 nslugs, i;
 	const char	*action, *all_matching, *lang;
 	struct wbuf	 target;
-	const char	*category, *q, *page, *per_page;
 
 	if (!require_auth(req, res))
 		return;
@@ -743,76 +960,13 @@ route_sources_bulk(ecewo_request_t *req, ecewo_response_t *res)
 	action = form_get(&form, "bulk_action");
 	all_matching = form_get(&form, "all_matching");
 
-	if (all_matching != NULL && !strcmp(all_matching, "1")) {
+	if (all_matching != NULL && !strcmp(all_matching, "1"))
 		bulk_apply_all_matching(&form, action);
-	} else if (action != NULL && !strcmp(action, "delete")) {
-		nslugs = form_get_all(&form, "slugs", slugs, MAX_BULK_SLUGS);
-		for (i = 0; i < nslugs; i++) {
-			if (v_slug(slugs[i]))
-				source_delete(slugs[i]);
-		}
-	} else if (action != NULL && !strcmp(action, "add_category")) {
-		struct category	c;
-		const char	*bulk_category;
-
-		nslugs = form_get_all(&form, "slugs", slugs, MAX_BULK_SLUGS);
-		bulk_category = form_get(&form, "bulk_category");
-		if (bulk_category != NULL && v_slug(bulk_category) &&
-		    category_read(bulk_category, &c) == 0) {
-			for (i = 0; i < nslugs; i++) {
-				struct source	s;
-
-				if (!v_slug(slugs[i]) ||
-				    source_read(slugs[i], &s) == -1)
-					continue;
-				source_add_category(&s, bulk_category);
-				s.updated_at = time(NULL);
-				source_write(&s);
-			}
-		}
-	}
-
-	/* Preserve the current filter/page across the redirect, same as the
-	 * search box already does. */
-	category = form_get(&form, "category");
-	q = form_get(&form, "q");
-	page = form_get(&form, "page");
-	per_page = form_get(&form, "per_page");
+	else
+		bulk_apply_selected(&form, action);
 
 	wbuf_init(&target, 128);
-	buf_lit(&target, "/sources");
-	if ((category != NULL && category[0] != '\0') ||
-	    (q != NULL && q[0] != '\0') ||
-	    (page != NULL && page[0] != '\0') ||
-	    (per_page != NULL && per_page[0] != '\0')) {
-		char	sep = '?';
-
-		if (category != NULL && category[0] != '\0' && v_slug(category)) {
-			wbuf_appendf(&target, "%ccategory=%s", sep, category);
-			sep = '&';
-		}
-		if (q != NULL && q[0] != '\0') {
-			char	*enc = url_encode_str(q);
-
-			wbuf_appendf(&target, "%cq=%s", sep, enc);
-			free(enc);
-			sep = '&';
-		}
-		if (per_page != NULL && per_page[0] != '\0') {
-			char	*enc = url_encode_str(per_page);
-
-			wbuf_appendf(&target, "%cper_page=%s", sep, enc);
-			free(enc);
-			sep = '&';
-		}
-		if (page != NULL && page[0] != '\0') {
-			char	*enc = url_encode_str(page);
-
-			wbuf_appendf(&target, "%cpage=%s", sep, enc);
-			free(enc);
-		}
-	}
-
+	bulk_build_redirect(&target, &form);
 	view_redirect(res, (char *)wbuf_stringify(&target, NULL));
 	wbuf_cleanup(&target);
 	form_free(&form);
@@ -848,12 +1002,19 @@ route_source_new_get(ecewo_request_t *req, ecewo_response_t *res)
 	view_render(req, res, ECEWO_OK, v);
 }
 
+static int
+source_init_from_url(struct source *s, const char *url)
+{
+	memset(s, 0, sizeof(*s));
+	str_lcpy(s->original_url, url, sizeof(s->original_url));
+	return (store_slugify_url(url, s->slug, sizeof(s->slug)));
+}
+
 void
 route_source_new_post(ecewo_request_t *req, ecewo_response_t *res)
 {
 	struct form	 form;
 	struct source	 s;
-	struct swh_result swh;
 	const char	*url, *lang;
 
 	if (!require_auth(req, res))
@@ -877,10 +1038,7 @@ route_source_new_post(ecewo_request_t *req, ecewo_response_t *res)
 		return;
 	}
 
-	memset(&s, 0, sizeof(s));
-	str_lcpy(s.original_url, url, sizeof(s.original_url));
-
-	if (store_slugify_url(url, s.slug, sizeof(s.slug)) == -1) {
+	if (source_init_from_url(&s, url) == -1) {
 		form_free(&form);
 		view_error(req, res, ECEWO_BAD_REQUEST,
 		    i18n_t(lang, "errors.unusable_url"));
@@ -893,24 +1051,8 @@ route_source_new_post(ecewo_request_t *req, ecewo_response_t *res)
 	if (v_text(form_get(&form, "notes"), TEXT_MAX_LEN))
 		str_lcpy(s.notes, form_get(&form, "notes"), sizeof(s.notes));
 
-	{
-		const char	*picked[SOURCE_MAX_CATEGORIES];
-		int		 npicked, i;
-
-		npicked = form_get_all(&form, "categories", picked,
-		    SOURCE_MAX_CATEGORIES);
-		for (i = 0; i < npicked; i++) {
-			if (v_slug(picked[i]))
-				source_add_category(&s, picked[i]);
-		}
-	}
-
-	if (swh_cache_get(url, &s.swh_status, &s.swh_checked_at, NULL) == -1 &&
-	    swh_check_origin(url, app_cfg.swh_token, &swh) == 0) {
-		s.swh_status = swh.status;
-		s.swh_checked_at = time(NULL);
-		swh_cache_set(url, s.swh_status, s.swh_checked_at, 0);
-	}
+	source_apply_categories_form(&s, &form, 0);
+	source_refresh_swh(&s, url);
 
 	s.created_at = s.updated_at = time(NULL);
 	source_write(&s);

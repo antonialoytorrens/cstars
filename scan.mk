@@ -3,9 +3,19 @@
 
 REPORT_DIR ?= report
 SRC_DIRS ?= src
-SCAN_INCLUDES ?= -I include -I src -Isrc/includes -Ivendor/optparse
 SCAN_STD ?= c99
 SONAR_SCANNER ?= sonar-scanner
+CC ?= clang
+
+# Prefer project-provided SCAN_INCLUDES; otherwise derive from pkg-config + clang resource dir.
+PKG_SCAN_CFLAGS ?= $(shell pkg-config --cflags-only-I $(PKGS) 2>/dev/null)
+CLANG_RESOURCE_INCLUDE ?= $(shell $(CC) -print-resource-dir 2>/dev/null)/include
+SCAN_INCLUDES ?= -Isrc/includes -Ivendor/optparse $(PKG_SCAN_CFLAGS) \
+	-I/usr/include -I/usr/include/$(shell dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null) \
+	-I$(CLANG_RESOURCE_INCLUDE)
+
+# Same paths for sonar-cxx (comma-separated, no -I).
+SONAR_CXX_INCLUDES ?= src,src/includes,/usr/include,/usr/include/$(shell dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null),$(CLANG_RESOURCE_INCLUDE)
 
 ifneq ($(NO_DOTENV),true)
 ifneq (,$(wildcard ./.env))
@@ -20,7 +30,11 @@ scan-cppcheck:
 	@mkdir -p $(REPORT_DIR)
 	-cppcheck --enable=all --xml --xml-version=2 \
 		--suppress=missingIncludeSystem \
+		--suppress=checkersReport \
+		--suppress=toomanyconfigs \
+		--suppress=normalCheckLevelMaxBranches \
 		--suppress=*:tests/* \
+		--suppress=*:vendor/* \
 		--language=c --std=$(SCAN_STD) \
 		$(SCAN_INCLUDES) \
 		$(SRC_DIRS) tests 2> $(REPORT_DIR)/cppcheck-report.xml
@@ -28,20 +42,21 @@ scan-cppcheck:
 scan-clang-tidy:
 	@mkdir -p $(REPORT_DIR)
 	-find $(SRC_DIRS) \( -name '*.c' -o -name '*.cpp' \) -print \
-		| xargs -r clang-tidy -- $(SCAN_INCLUDES) \
+		| xargs -r clang-tidy \
+			--header-filter='(.*/)?src/.*' \
+			-- $(SCAN_INCLUDES) \
 		> $(REPORT_DIR)/clang-tidy-report.txt 2>&1 || true
 
 scan-coverage:
 	@mkdir -p $(REPORT_DIR)
-	-@$(MAKE) coverage
-	-@test -f coverage.xml && cp -f coverage.xml $(REPORT_DIR)/coverage.xml || true
-	-@test -f build/coverage.xml && cp -f build/coverage.xml $(REPORT_DIR)/coverage.xml || true
+	$(MAKE) coverage
 
-scan-sonar: scan-cppcheck
+scan-sonar: scan-cppcheck scan-coverage
 	$(SONAR_SCANNER) \
 		-Dsonar.token=$(SONAR_TOKEN) \
 		-Dsonar.host.url=$(SONAR_HOST_URL) \
-		-Dsonar.projectKey=$(SONAR_PROJECT_KEY)
+		-Dsonar.projectKey=$(SONAR_PROJECT_KEY) \
+		-Dsonar.cxx.includeDirectories=$(SONAR_CXX_INCLUDES)
 
 sonarqube: scan-sonar
 

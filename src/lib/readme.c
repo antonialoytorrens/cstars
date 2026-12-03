@@ -149,107 +149,143 @@ sql_literal(struct wbuf *out, const char *value)
 	buf_lit(out, "'");
 }
 
+static void
+sql_emit_header(struct wbuf *out)
+{
+	time_t	now;
+	char	stamp[64];
+
+	now = time(NULL);
+	strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M UTC", gmtime(&now));
+
+	buf_lit(out, "-- stars content export (no users)\n");
+	wbuf_appendf(out, "-- Generated %s\n", stamp);
+	buf_lit(out, "PRAGMA foreign_keys = OFF;\n");
+	buf_lit(out, "BEGIN;\n");
+	buf_lit(out, "DELETE FROM source_categories;\n");
+	buf_lit(out, "DELETE FROM swh_cache;\n");
+	buf_lit(out, "DELETE FROM sources;\n");
+	buf_lit(out, "DELETE FROM categories;\n");
+}
+
+static void
+sql_emit_categories(struct wbuf *out, struct category *cats, size_t ncat)
+{
+	size_t	i;
+
+	if (cats == NULL)
+		return;
+
+	qsort(cats, ncat, sizeof(*cats), category_cmp);
+	for (i = 0; i < ncat; i++) {
+		buf_lit(out,
+		    "INSERT INTO categories (slug, name, description, color) VALUES (");
+		sql_literal(out, cats[i].slug);
+		buf_lit(out, ", ");
+		sql_literal(out, cats[i].name);
+		buf_lit(out, ", ");
+		sql_literal(out, cats[i].description);
+		buf_lit(out, ", ");
+		sql_literal(out, cats[i].color);
+		buf_lit(out, ");\n");
+	}
+}
+
+static void
+sql_emit_source_categories(struct wbuf *out, const struct source *s)
+{
+	size_t	j;
+
+	for (j = 0; j < (size_t)s->category_count; j++) {
+		buf_lit(out,
+		    "INSERT INTO source_categories "
+		    "(source_slug, category_slug) VALUES (");
+		sql_literal(out, s->slug);
+		buf_lit(out, ", ");
+		sql_literal(out, s->categories[j]);
+		buf_lit(out, ");\n");
+	}
+}
+
+static void
+sql_emit_sources(struct wbuf *out, const struct source *srcs, size_t nsrc)
+{
+	size_t	i;
+
+	if (srcs == NULL)
+		return;
+
+	for (i = 0; i < nsrc; i++) {
+		buf_lit(out,
+		    "INSERT INTO sources (slug, name, original_url, "
+		    "description, notes, created_at, updated_at) VALUES (");
+		sql_literal(out, srcs[i].slug);
+		buf_lit(out, ", ");
+		sql_literal(out, srcs[i].name);
+		buf_lit(out, ", ");
+		sql_literal(out, srcs[i].original_url);
+		buf_lit(out, ", ");
+		sql_literal(out, srcs[i].description);
+		buf_lit(out, ", ");
+		sql_literal(out, srcs[i].notes);
+		wbuf_appendf(out, ", %lld, %lld);\n",
+		    (long long)srcs[i].created_at,
+		    (long long)srcs[i].updated_at);
+		sql_emit_source_categories(out, &srcs[i]);
+	}
+}
+
+static void
+sql_emit_swh_cache(struct wbuf *out)
+{
+	sqlite3		*db;
+	sqlite3_stmt	*st = NULL;
+
+	if ((db = db_conn()) == NULL)
+		return;
+	if (sqlite3_prepare_v2(db,
+	    "SELECT original_url, status, checked_at, check_count"
+	    " FROM swh_cache ORDER BY original_url",
+	    -1, &st, NULL) != SQLITE_OK)
+		return;
+
+	while (sqlite3_step(st) == SQLITE_ROW) {
+		const unsigned char	*url = sqlite3_column_text(st, 0);
+		int			 status = sqlite3_column_int(st, 1);
+		long long		 checked_at =
+		    sqlite3_column_int64(st, 2);
+		unsigned		 check_count =
+		    (unsigned)sqlite3_column_int64(st, 3);
+
+		if (url == NULL)
+			continue;
+		buf_lit(out,
+		    "INSERT INTO swh_cache (original_url, status, "
+		    "checked_at, check_count) VALUES (");
+		sql_literal(out, (const char *)url);
+		wbuf_appendf(out, ", %d, %lld, %u);\n",
+		    status, checked_at, check_count);
+	}
+	sqlite3_finalize(st);
+}
+
 char *
 readme_render_sql(void)
 {
 	struct wbuf		 out;
 	struct source		*srcs = NULL;
 	struct category		*cats = NULL;
-	sqlite3			*db;
-	sqlite3_stmt		*st = NULL;
-	size_t			 nsrc = 0, ncat = 0, i;
-	time_t			 now;
-	char			 stamp[64];
+	size_t			 nsrc = 0, ncat = 0;
 
 	wbuf_init(&out, 8192);
-
-	now = time(NULL);
-	strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M UTC", gmtime(&now));
-
-	buf_lit(&out, "-- stars content export (no users)\n");
-	wbuf_appendf(&out, "-- Generated %s\n", stamp);
-	buf_lit(&out, "PRAGMA foreign_keys = OFF;\n");
-	buf_lit(&out, "BEGIN;\n");
-	buf_lit(&out, "DELETE FROM source_categories;\n");
-	buf_lit(&out, "DELETE FROM swh_cache;\n");
-	buf_lit(&out, "DELETE FROM sources;\n");
-	buf_lit(&out, "DELETE FROM categories;\n");
+	sql_emit_header(&out);
 
 	(void)category_list(&cats, &ncat);
 	(void)source_list(&srcs, &nsrc);
 
-	if (cats != NULL) {
-		qsort(cats, ncat, sizeof(*cats), category_cmp);
-		for (i = 0; i < ncat; i++) {
-			buf_lit(&out,
-			    "INSERT INTO categories (slug, name, description, color) VALUES (");
-			sql_literal(&out, cats[i].slug);
-			buf_lit(&out, ", ");
-			sql_literal(&out, cats[i].name);
-			buf_lit(&out, ", ");
-			sql_literal(&out, cats[i].description);
-			buf_lit(&out, ", ");
-			sql_literal(&out, cats[i].color);
-			buf_lit(&out, ");\n");
-		}
-	}
-
-	if (srcs != NULL) {
-		for (i = 0; i < nsrc; i++) {
-			buf_lit(&out,
-			    "INSERT INTO sources (slug, name, original_url, "
-			    "description, notes, created_at, updated_at) VALUES (");
-			sql_literal(&out, srcs[i].slug);
-			buf_lit(&out, ", ");
-			sql_literal(&out, srcs[i].name);
-			buf_lit(&out, ", ");
-			sql_literal(&out, srcs[i].original_url);
-			buf_lit(&out, ", ");
-			sql_literal(&out, srcs[i].description);
-			buf_lit(&out, ", ");
-			sql_literal(&out, srcs[i].notes);
-			wbuf_appendf(&out, ", %lld, %lld);\n",
-			    (long long)srcs[i].created_at,
-			    (long long)srcs[i].updated_at);
-
-			for (size_t j = 0; j < (size_t)srcs[i].category_count; j++) {
-				buf_lit(&out,
-				    "INSERT INTO source_categories "
-				    "(source_slug, category_slug) VALUES (");
-				sql_literal(&out, srcs[i].slug);
-				buf_lit(&out, ", ");
-				sql_literal(&out, srcs[i].categories[j]);
-				buf_lit(&out, ");\n");
-			}
-		}
-	}
-
-	if ((db = db_conn()) != NULL &&
-	    sqlite3_prepare_v2(db,
-	    "SELECT original_url, status, checked_at, check_count"
-	    " FROM swh_cache ORDER BY original_url",
-	    -1, &st, NULL) == SQLITE_OK) {
-		while (sqlite3_step(st) == SQLITE_ROW) {
-			const unsigned char	*url =
-			    sqlite3_column_text(st, 0);
-			int			 status =
-			    sqlite3_column_int(st, 1);
-			long long		 checked_at =
-			    sqlite3_column_int64(st, 2);
-			unsigned		 check_count =
-			    (unsigned)sqlite3_column_int64(st, 3);
-
-			if (url == NULL)
-				continue;
-			buf_lit(&out,
-			    "INSERT INTO swh_cache (original_url, status, "
-			    "checked_at, check_count) VALUES (");
-			sql_literal(&out, (const char *)url);
-			wbuf_appendf(&out, ", %d, %lld, %u);\n",
-			    status, checked_at, check_count);
-		}
-		sqlite3_finalize(st);
-	}
+	sql_emit_categories(&out, cats, ncat);
+	sql_emit_sources(&out, srcs, nsrc);
+	sql_emit_swh_cache(&out);
 
 	buf_lit(&out, "COMMIT;\n");
 	buf_lit(&out, "PRAGMA foreign_keys = ON;\n");

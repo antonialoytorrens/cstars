@@ -197,10 +197,25 @@ run_import_sql(const char *path)
 }
 
 static int
+tty_disable_echo(int fd, struct termios *old)
+{
+	struct termios	neo;
+
+	if (!isatty(fd) || tcgetattr(fd, old) != 0)
+		return (0);
+	neo = *old;
+	neo.c_lflag &= ~(tcflag_t)(ECHO | ECHOE | ECHOK | ECHONL);
+	if (tcsetattr(fd, TCSAFLUSH, &neo) != 0)
+		return (0);
+	return (1);
+}
+
+static int
 read_secret(const char *prompt, char *buf, size_t buflen)
 {
-	struct termios	old, neo;
+	struct termios	old;
 	FILE		*tty;
+	FILE		*out;
 	int		fd, restore = 0;
 
 	if (buflen < 2)
@@ -211,15 +226,11 @@ read_secret(const char *prompt, char *buf, size_t buflen)
 		tty = stdin;
 
 	fd = fileno(tty);
-	if (isatty(fd) && tcgetattr(fd, &old) == 0) {
-		neo = old;
-		neo.c_lflag &= ~(tcflag_t)(ECHO | ECHOE | ECHOK | ECHONL);
-		if (tcsetattr(fd, TCSAFLUSH, &neo) == 0)
-			restore = 1;
-	}
+	out = (tty == stdin) ? stderr : tty;
+	restore = tty_disable_echo(fd, &old);
 
-	fputs(prompt, tty == stdin ? stderr : tty);
-	fflush(tty == stdin ? stderr : tty);
+	fputs(prompt, out);
+	fflush(out);
 
 	if (fgets(buf, (int)buflen, tty) == NULL) {
 		if (restore)
@@ -231,7 +242,7 @@ read_secret(const char *prompt, char *buf, size_t buflen)
 
 	if (restore) {
 		tcsetattr(fd, TCSAFLUSH, &old);
-		fputc('\n', tty == stdin ? stderr : tty);
+		fputc('\n', out);
 	}
 
 	buf[strcspn(buf, "\r\n")] = '\0';
@@ -248,6 +259,37 @@ read_line(const char *prompt, char *buf, size_t buflen)
 	if (fgets(buf, (int)buflen, stdin) == NULL)
 		return (-1);
 	buf[strcspn(buf, "\r\n")] = '\0';
+	return (0);
+}
+
+static int
+create_admin_prompt_username(const char *username_arg, char *username,
+    size_t len)
+{
+	if (username_arg != NULL && username_arg[0] != '\0') {
+		str_lcpy(username, username_arg, len);
+		return (0);
+	}
+	return (read_line("Username: ", username, len));
+}
+
+static int
+create_admin_read_passwords(char *password, size_t plen, char *confirm,
+    size_t clen)
+{
+	if (read_secret("Password: ", password, plen) == -1 ||
+	    read_secret("Confirm: ", confirm, clen) == -1) {
+		fprintf(stderr, "could not read password\n");
+		return (-1);
+	}
+	if (strcmp(password, confirm) != 0) {
+		fprintf(stderr, "passwords do not match\n");
+		return (-1);
+	}
+	if (strlen(password) < 8) {
+		fprintf(stderr, "password must be at least 8 characters\n");
+		return (-1);
+	}
 	return (0);
 }
 
@@ -269,9 +311,8 @@ run_create_admin(const char *username_arg)
 		return (1);
 	}
 
-	if (username_arg != NULL && username_arg[0] != '\0') {
-		str_lcpy(username, username_arg, sizeof(username));
-	} else if (read_line("Username: ", username, sizeof(username)) == -1) {
+	if (create_admin_prompt_username(username_arg, username,
+	    sizeof(username)) == -1) {
 		db_close();
 		return (1);
 	}
@@ -282,21 +323,8 @@ run_create_admin(const char *username_arg)
 		return (1);
 	}
 
-	if (read_secret("Password: ", password, sizeof(password)) == -1 ||
-	    read_secret("Confirm: ", confirm, sizeof(confirm)) == -1) {
-		fprintf(stderr, "could not read password\n");
-		db_close();
-		return (1);
-	}
-
-	if (strcmp(password, confirm) != 0) {
-		fprintf(stderr, "passwords do not match\n");
-		db_close();
-		return (1);
-	}
-
-	if (strlen(password) < 8) {
-		fprintf(stderr, "password must be at least 8 characters\n");
+	if (create_admin_read_passwords(password, sizeof(password), confirm,
+	    sizeof(confirm)) == -1) {
 		db_close();
 		return (1);
 	}
@@ -330,19 +358,10 @@ run_swh_check(void)
 	return (rc);
 }
 
-static int
-run_serve(const char *prog)
+static ecewo_app_t *
+serve_create_app(void)
 {
 	ecewo_app_t	*app;
-
-	if (db_setup() == -1)
-		fatal("database setup failed");
-
-	category_seed_defaults();
-
-	if (!admin_exists())
-		app_log(LOG_WARNING,
-		    "no admin yet - run: %s --create-admin", prog);
 
 	if (swh_init() == -1)
 		fatal("curl_global_init failed");
@@ -368,6 +387,12 @@ run_serve(const char *prog)
 	if (ecewo_use(app, NULL, ctx_middleware) != 0)
 		fatal("could not register the session middleware");
 
+	return (app);
+}
+
+static void
+serve_mount_and_listen(ecewo_app_t *app)
+{
 	register_routes(app);
 
 	/* After the routes: a mount also registers a wildcard beneath itself,
@@ -386,12 +411,41 @@ run_serve(const char *prog)
 
 	if (ecewo_listen(app, app_cfg.port) != 0)
 		fatal("could not listen on %s:%u", app_cfg.bind, app_cfg.port);
+}
 
+static int
+run_serve(const char *prog)
+{
+	ecewo_app_t	*app;
+
+	if (db_setup() == -1)
+		fatal("database setup failed");
+
+	category_seed_defaults();
+
+	if (!admin_exists())
+		app_log(LOG_WARNING,
+		    "no admin yet - run: %s --create-admin", prog);
+
+	app = serve_create_app();
+	serve_mount_and_listen(app);
 	return (0);
 }
 
-int
-main(int argc, char **argv)
+static int
+cli_take_action(int *action, int option, const char *prog)
+{
+	if (*action != 0) {
+		usage(prog);
+		return (-1);
+	}
+	*action = option;
+	return (0);
+}
+
+static int
+cli_parse_options(struct optparse *options, const char *prog,
+    int *action, const char **import_path)
 {
 	static const struct optparse_long longopts[] = {
 		{"help",         'h', OPTPARSE_NONE},
@@ -402,11 +456,98 @@ main(int argc, char **argv)
 		{"import-sql",   'i', OPTPARSE_REQUIRED},
 		{0, 0, 0},
 	};
+	int	option;
+
+	while ((option = optparse_long(options, longopts, NULL)) != -1) {
+		switch (option) {
+		case 'h':
+			usage(prog);
+			return (0);
+		case 's':
+		case 'c':
+		case 'e':
+		case 'i':
+			if (cli_take_action(action, option, prog) == -1)
+				return (1);
+			if (option == 'i')
+				*import_path = options->optarg;
+			break;
+		case 0:
+			/* --swh-check (long-only; shortname 0). */
+			if (cli_take_action(action, 'w', prog) == -1)
+				return (1);
+			break;
+		case '?':
+			fprintf(stderr, "%s\n", options->errmsg);
+			usage(prog);
+			return (1);
+		default:
+			usage(prog);
+			return (1);
+		}
+	}
+	return (-2);	/* continue to dispatch */
+}
+
+static int
+cli_reject_extra_args(struct optparse *options, const char *prog)
+{
+	if (optparse_arg(options) != NULL) {
+		usage(prog);
+		return (1);
+	}
+	return (0);
+}
+
+static int
+cli_dispatch(int action, struct optparse *options, const char *prog,
+    const char *import_path)
+{
+	switch (action) {
+	case 's':
+		if (cli_reject_extra_args(options, prog))
+			return (1);
+		return (run_serve(prog));
+	case 'c': {
+		const char	*user = optparse_arg(options);
+
+		if (cli_reject_extra_args(options, prog))
+			return (1);
+		return (run_create_admin(user));
+	}
+	case 'w':
+		if (cli_reject_extra_args(options, prog))
+			return (1);
+		return (run_swh_check());
+	case 'e': {
+		const char	*dir = optparse_arg(options);
+
+		if (cli_reject_extra_args(options, prog))
+			return (1);
+		return (run_export(dir != NULL ? dir : app_cfg.export_dir));
+	}
+	case 'i':
+		if (import_path == NULL) {
+			usage(prog);
+			return (1);
+		}
+		if (cli_reject_extra_args(options, prog))
+			return (1);
+		return (run_import_sql(import_path));
+	default:
+		usage(prog);
+		return (1);
+	}
+}
+
+int
+main(int argc, char **argv)
+{
 	struct optparse	 options;
 	const char	*prog = argv[0];
 	const char	*import_path = NULL;
 	int		 action = 0;
-	int		 option;
+	int		 parse_rc;
 
 	(void)argc;
 	load_config();
@@ -417,80 +558,9 @@ main(int argc, char **argv)
 	}
 
 	optparse_init(&options, argv);
-	while ((option = optparse_long(&options, longopts, NULL)) != -1) {
-		switch (option) {
-		case 'h':
-			usage(prog);
-			return (0);
-		case 's':
-		case 'c':
-		case 'e':
-		case 'i':
-			if (action != 0) {
-				usage(prog);
-				return (1);
-			}
-			action = option;
-			if (option == 'i')
-				import_path = options.optarg;
-			break;
-		case 0:
-			/* --swh-check (long-only; shortname 0). */
-			if (action != 0) {
-				usage(prog);
-				return (1);
-			}
-			action = 'w';
-			break;
-		case '?':
-			fprintf(stderr, "%s\n", options.errmsg);
-			usage(prog);
-			return (1);
-		default:
-			usage(prog);
-			return (1);
-		}
-	}
+	parse_rc = cli_parse_options(&options, prog, &action, &import_path);
+	if (parse_rc != -2)
+		return (parse_rc);
 
-	switch (action) {
-	case 's':
-		if (optparse_arg(&options) != NULL) {
-			usage(prog);
-			return (1);
-		}
-		return (run_serve(prog));
-	case 'c': {
-		const char	*user = optparse_arg(&options);
-
-		if (optparse_arg(&options) != NULL) {
-			usage(prog);
-			return (1);
-		}
-		return (run_create_admin(user));
-	}
-	case 'w':
-		if (optparse_arg(&options) != NULL) {
-			usage(prog);
-			return (1);
-		}
-		return (run_swh_check());
-	case 'e': {
-		const char	*dir = optparse_arg(&options);
-
-		if (optparse_arg(&options) != NULL) {
-			usage(prog);
-			return (1);
-		}
-		return (run_export(dir != NULL ? dir : app_cfg.export_dir));
-	}
-	case 'i':
-		if (import_path == NULL || optparse_arg(&options) != NULL) {
-			usage(prog);
-			return (1);
-		}
-		return (run_import_sql(import_path));
-	default:
-		usage(prog);
-		return (1);
-	}
+	return (cli_dispatch(action, &options, prog, import_path));
 }

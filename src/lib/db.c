@@ -66,10 +66,23 @@ mkdir_p(const char *path)
 }
 
 static int
+db_exec_pragma(const char *sql, const char *label)
+{
+	char	*errmsg = NULL;
+
+	if (sqlite3_exec(g_db, sql, NULL, NULL, &errmsg) != SQLITE_OK) {
+		app_log(LOG_ERR, "%s: %s", label, errmsg ? errmsg : "?");
+		sqlite3_free(errmsg);
+		db_close();
+		return (-1);
+	}
+	return (0);
+}
+
+static int
 db_open(const char *path)
 {
-	char		*errmsg = NULL;
-	int		 rc;
+	int	rc;
 
 	if (g_db != NULL)
 		return (0);
@@ -88,23 +101,12 @@ db_open(const char *path)
 		return (-1);
 	}
 
-	if (sqlite3_exec(g_db, "PRAGMA foreign_keys = ON;", NULL, NULL,
-	    &errmsg) != SQLITE_OK) {
-		app_log(LOG_ERR, "PRAGMA foreign_keys: %s",
-		    errmsg ? errmsg : "?");
-		sqlite3_free(errmsg);
-		db_close();
+	if (db_exec_pragma("PRAGMA foreign_keys = ON;",
+	    "PRAGMA foreign_keys") == -1)
 		return (-1);
-	}
-
-	if (sqlite3_exec(g_db, "PRAGMA journal_mode = WAL;", NULL, NULL,
-	    &errmsg) != SQLITE_OK) {
-		app_log(LOG_ERR, "PRAGMA journal_mode: %s",
-		    errmsg ? errmsg : "?");
-		sqlite3_free(errmsg);
-		db_close();
+	if (db_exec_pragma("PRAGMA journal_mode = WAL;",
+	    "PRAGMA journal_mode") == -1)
 		return (-1);
-	}
 
 	return (0);
 }
