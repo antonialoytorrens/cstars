@@ -7,9 +7,11 @@ SCAN_INCLUDES ?= -I include -I src -Isrc/includes -Ivendor/optparse
 SCAN_STD ?= c99
 SONAR_SCANNER ?= sonar-scanner
 
+ifneq ($(NO_DOTENV),true)
 ifneq (,$(wildcard ./.env))
 include .env
 export
+endif
 endif
 
 .PHONY: scan-cppcheck scan-clang-tidy scan-coverage scan-sonar sonarqube scan-clean scan-help

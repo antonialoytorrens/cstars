@@ -47,8 +47,10 @@ load_config(void)
 
 	/* Local .env (relative to cwd) wins; the system-wide file fills in
 	 * anything it doesn't set. Both are optional -- real env vars beat
-	 * either. */
+	 * either. NO_DOTENV=true compiles the cwd file out. */
+#ifndef CSTARS_NO_DOTENV
 	load_env_file(".env");
+#endif
 	load_env_file(SYSTEM_CONFIG_FILE);
 
 	if ((env = getenv("SWH_API_TOKEN")) != NULL)

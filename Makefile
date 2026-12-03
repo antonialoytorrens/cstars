@@ -2,6 +2,7 @@
 
 APP             := cstars
 DEBUG           ?= 0
+NO_DOTENV       ?=
 BUILD           := .objs
 
 CORE_SRCS        := $(wildcard src/lib/*.c src/models/*.c)
@@ -31,6 +32,10 @@ endif
 CFLAGS  += -std=c99 -D_POSIX_C_SOURCE=200809L
 CFLAGS  += $(OPTFLAGS) -Wall -Wextra -Wconversion -MMD -MP
 CFLAGS  += -Isrc/includes -Ivendor/optparse $(PKG_CFLAGS)
+
+ifeq ($(NO_DOTENV),true)
+CFLAGS  += -DCSTARS_NO_DOTENV
+endif
 
 all: build
 
@@ -71,9 +76,9 @@ locales:
 
 help:
 	@echo "build             compile ./$(APP) (DEBUG=1 for a debug build)"
-	@echo "run               build, then ./$(APP) --serve (sources .env)"
+	@echo "run               build, then ./$(APP) --serve (sources .env unless NO_DOTENV=true)"
 	@echo "create-admin      create the single admin (interactive)"
-	@echo "swh-check         one Software Heritage sweep (sources .env)"
+	@echo "swh-check         one Software Heritage sweep (sources .env unless NO_DOTENV=true)"
 	@echo "export            write public/cstars.md + cstars.sql (or \$$EXPORT_DIR)"
 	@echo "import-sql        restore content from public/cstars.sql (or \$$IMPORT_SQL)"
 	@echo "locales           compile po/*.po into locale/*/LC_MESSAGES/*.mo"
@@ -203,9 +208,11 @@ test: $(TEST_BINS)
 SCAN_STD ?= c99
 SCAN_INCLUDES ?= -Isrc/includes -Ivendor/optparse
 
+ifneq ($(NO_DOTENV),true)
 ifneq (,$(wildcard ./.env))
 include .env
 export
+endif
 endif
 
 include scan.mk
