@@ -21,6 +21,7 @@
 #include "i18n.h"
 #include "strutil.h"
 #include "wbuf.h"
+#include "xmalloc.h"
 
 #define I18N_DOMAIN		"cstars"
 #define I18N_LOCALES_MAX	8
