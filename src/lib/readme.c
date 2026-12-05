@@ -164,6 +164,7 @@ sql_emit_header(struct wbuf *out)
 	buf_lit(out, "BEGIN;\n");
 	buf_lit(out, "DELETE FROM source_categories;\n");
 	buf_lit(out, "DELETE FROM swh_cache;\n");
+	buf_lit(out, "DELETE FROM origin_cache;\n");
 	buf_lit(out, "DELETE FROM sources;\n");
 	buf_lit(out, "DELETE FROM categories;\n");
 }
@@ -269,6 +270,40 @@ sql_emit_swh_cache(struct wbuf *out)
 	sqlite3_finalize(st);
 }
 
+static void
+sql_emit_origin_cache(struct wbuf *out)
+{
+	sqlite3		*db;
+	sqlite3_stmt	*st = NULL;
+
+	if ((db = db_conn()) == NULL)
+		return;
+	if (sqlite3_prepare_v2(db,
+	    "SELECT original_url, status, checked_at, check_count"
+	    " FROM origin_cache ORDER BY original_url",
+	    -1, &st, NULL) != SQLITE_OK)
+		return;
+
+	while (sqlite3_step(st) == SQLITE_ROW) {
+		const unsigned char	*url = sqlite3_column_text(st, 0);
+		int			 status = sqlite3_column_int(st, 1);
+		long long		 checked_at =
+		    sqlite3_column_int64(st, 2);
+		unsigned		 check_count =
+		    (unsigned)sqlite3_column_int64(st, 3);
+
+		if (url == NULL)
+			continue;
+		buf_lit(out,
+		    "INSERT INTO origin_cache (original_url, status, "
+		    "checked_at, check_count) VALUES (");
+		sql_literal(out, (const char *)url);
+		wbuf_appendf(out, ", %d, %lld, %u);\n",
+		    status, checked_at, check_count);
+	}
+	sqlite3_finalize(st);
+}
+
 char *
 readme_render_sql(void)
 {
@@ -286,6 +321,7 @@ readme_render_sql(void)
 	sql_emit_categories(&out, cats, ncat);
 	sql_emit_sources(&out, srcs, nsrc);
 	sql_emit_swh_cache(&out);
+	sql_emit_origin_cache(&out);
 
 	buf_lit(&out, "COMMIT;\n");
 	buf_lit(&out, "PRAGMA foreign_keys = ON;\n");

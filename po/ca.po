@@ -232,6 +232,18 @@ msgstr "Cerca per nom o descripció..."
 msgid "sources.title"
 msgstr "Fonts"
 
+msgid "origin.badge_alive"
+msgstr "Origen en línia"
+
+msgid "origin.badge_gone"
+msgstr "Origen absent"
+
+msgid "origin.badge_unchecked"
+msgstr "Origen sense comprovar"
+
+msgid "origin.heading"
+msgstr "Upstream:"
+
 msgid "swh.badge_archived"
 msgstr "Arxivat a SWH"
 

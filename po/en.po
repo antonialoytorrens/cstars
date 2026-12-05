@@ -232,6 +232,18 @@ msgstr "Search name or description..."
 msgid "sources.title"
 msgstr "Sources"
 
+msgid "origin.badge_alive"
+msgstr "Origin online"
+
+msgid "origin.badge_gone"
+msgstr "Origin missing"
+
+msgid "origin.badge_unchecked"
+msgstr "Origin unchecked"
+
+msgid "origin.heading"
+msgstr "Upstream:"
+
 msgid "swh.badge_archived"
 msgstr "Archived in SWH"
 

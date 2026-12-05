@@ -13,7 +13,8 @@ Build-Depends: debhelper-compat (= 13),
                libecewo-static-dev,
                libsqlite3-dev,
                libcurl4-openssl-dev,
-               libargon2-dev
+               libargon2-dev,
+               libgit2-dev
 Standards-Version: 4.7.0
 Rules-Requires-Root: no
 

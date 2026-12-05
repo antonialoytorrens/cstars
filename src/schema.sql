@@ -37,5 +37,12 @@ CREATE TABLE IF NOT EXISTS swh_cache (
     check_count INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS origin_cache (
+    original_url TEXT PRIMARY KEY,
+    status INTEGER NOT NULL DEFAULT 0,
+    checked_at INTEGER NOT NULL DEFAULT 0,
+    check_count INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE INDEX IF NOT EXISTS idx_sources_url ON sources(original_url);
 CREATE INDEX IF NOT EXISTS idx_sc_category ON source_categories(category_slug);

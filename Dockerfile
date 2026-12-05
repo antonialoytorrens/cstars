@@ -18,7 +18,7 @@ RUN apt-get update \
 		clang clang-tidy clang-tools llvm libclang-rt-dev \
 		cppcheck bear flawfinder \
 		lcov2cobertura \
-		libsqlite3-dev libcurl4-openssl-dev libargon2-dev \
+		libsqlite3-dev libcurl4-openssl-dev libargon2-dev libgit2-dev \
 		libecewo-dev libecewo-cookie-dev libecewo-session-dev \
 		libecewo-helmet-dev libecewo-static-dev \
 		sonar-scanner \

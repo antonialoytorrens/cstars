@@ -1,4 +1,4 @@
-.PHONY: all build run create-admin swh-check export import-sql locales clean help test coverage
+.PHONY: all build run create-admin swh-check origin-check export import-sql initdb locales clean help test coverage
 
 APP             := cstars
 DEBUG           ?= 0
@@ -24,7 +24,7 @@ DEPS             := $(patsubst %.c,$(BUILD)/%.d,$(CORE_SRCS) src/main.c \
 	$(wildcard src/views/*.c src/middleware/*.c src/controllers/*.c))
 
 ECEWO_PKGS := ecewo ecewo-cookie ecewo-session ecewo-helmet ecewo-static
-PKGS       := $(ECEWO_PKGS) libcurl sqlite3
+PKGS       := $(ECEWO_PKGS) libcurl sqlite3 libgit2
 
 PKG_CFLAGS := $(shell pkg-config --cflags $(PKGS) 2>/dev/null)
 PKG_LIBS   := $(shell pkg-config --libs $(PKGS) 2>/dev/null)
@@ -70,11 +70,17 @@ create-admin: $(APP)
 swh-check: $(APP)
 	./$(APP) --swh-check
 
+origin-check: $(APP)
+	./$(APP) --origin-check
+
 export: $(APP)
 	./$(APP) --export
 
 import-sql: $(APP)
 	./$(APP) --import-sql $${IMPORT_SQL:-public/cstars.sql}
+
+initdb: $(APP)
+	./$(APP) --init-db
 
 clean:
 	rm -rf $(BUILD) $(APP)
@@ -92,8 +98,10 @@ help:
 	@echo "run               build, then ./$(APP) --serve (sources .env unless NO_DOTENV=true)"
 	@echo "create-admin      create the single admin (interactive)"
 	@echo "swh-check         one Software Heritage sweep (sources .env unless NO_DOTENV=true)"
+	@echo "origin-check      probe whether upstream origins still exist"
 	@echo "export            write public/cstars.md + cstars.sql (or \$$EXPORT_DIR)"
 	@echo "import-sql        restore content from public/cstars.sql (or \$$IMPORT_SQL)"
+	@echo "initdb            create empty DB if missing (or \$$CSTARS_DATABASE); refuses if exists"
 	@echo "locales           compile po/*.po into locale/*/LC_MESSAGES/*.mo"
 	@echo "test              build and run Unity unit tests"
 	@echo "coverage          clang coverage → $(REPORT_DIR)/coverage.xml (Cobertura)"
@@ -189,13 +197,18 @@ $(BUILD)/tests/test_i18n_gettext: tests/test_i18n_gettext.c $(UNITY_SRC) \
 
 $(BUILD)/tests/test_readme_sql: tests/test_readme_sql.c $(UNITY_SRC) \
     src/lib/readme.c src/models/source.c src/models/category.c \
-    src/models/swh_cache.c $(MODEL_COMMON) src/lib/swh_client.c \
-    src/lib/validate.c
+    src/models/swh_cache.c src/models/origin_cache.c $(MODEL_COMMON) \
+    src/lib/swh_client.c src/lib/validate.c
 	@mkdir -p $(@D)
 	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^ $(CURL_LIBS) $(DB_LIBS)
 
 $(BUILD)/tests/test_swh_cache_model: tests/test_swh_cache_model.c $(UNITY_SRC) \
     src/models/swh_cache.c $(MODEL_COMMON)
+	@mkdir -p $(@D)
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^ $(DB_LIBS)
+
+$(BUILD)/tests/test_origin_cache_model: tests/test_origin_cache_model.c $(UNITY_SRC) \
+    src/models/origin_cache.c $(MODEL_COMMON)
 	@mkdir -p $(@D)
 	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^ $(DB_LIBS)
 
@@ -213,6 +226,7 @@ TEST_BINS := \
     $(BUILD)/tests/test_category_model \
     $(BUILD)/tests/test_admin_model \
     $(BUILD)/tests/test_swh_cache_model \
+    $(BUILD)/tests/test_origin_cache_model \
     $(BUILD)/tests/test_i18n_gettext \
     $(BUILD)/tests/test_readme_sql
 

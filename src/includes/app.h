@@ -64,6 +64,11 @@
 #define SWH_STATUS_ARCHIVED	1
 #define SWH_STATUS_NOT_FOUND	2
 
+/* Upstream origin reachability (HTTP HEAD probe). */
+#define ORIGIN_STATUS_UNKNOWN	0
+#define ORIGIN_STATUS_ALIVE	1
+#define ORIGIN_STATUS_GONE	2
+
 #define CATEGORY_DEFAULT_COLOR	"#8b949e"
 
 struct category {

@@ -228,6 +228,18 @@ msgstr ""
 msgid "sources.title"
 msgstr ""
 
+msgid "origin.badge_alive"
+msgstr ""
+
+msgid "origin.badge_gone"
+msgstr ""
+
+msgid "origin.badge_unchecked"
+msgstr ""
+
+msgid "origin.heading"
+msgstr ""
+
 msgid "swh.badge_archived"
 msgstr ""
 

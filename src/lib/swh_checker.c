@@ -58,18 +58,21 @@ collect_urls(struct url_set *set)
 
 /* Returns 1 to stop the run (rate limit), 0 to continue. */
 static int
-check_one_origin(const char *url, time_t now, int *checked, int *skipped,
-    int *failed)
+check_one_origin(const char *url, size_t idx, size_t total, time_t now,
+    int *checked, int *skipped, int *failed)
 {
 	struct swh_result	result;
 	int			status, have_cache;
 	unsigned		check_count;
 	time_t			checked_at;
+	const char		*label;
 
 	have_cache = (swh_cache_get(url, &status, &checked_at,
 	    &check_count) == 0);
 	if (have_cache && !check_backoff_due(checked_at, check_count, now)) {
 		(*skipped)++;
+		app_log(LOG_INFO, "[%zu/%zu] %s: skipped (backoff)",
+		    idx, total, url);
 		return (0);
 	}
 
@@ -77,6 +80,7 @@ check_one_origin(const char *url, time_t now, int *checked, int *skipped,
 	    app_cfg.swh_token[0] ? app_cfg.swh_token : NULL,
 	    &result) == -1) {
 		(*failed)++;
+		app_log(LOG_INFO, "[%zu/%zu] %s: failed", idx, total, url);
 		return (0);
 	}
 
@@ -87,6 +91,19 @@ check_one_origin(const char *url, time_t now, int *checked, int *skipped,
 
 	swh_cache_set(url, result.status, now, check_count);
 	(*checked)++;
+
+	switch (result.status) {
+	case SWH_STATUS_ARCHIVED:
+		label = "archived";
+		break;
+	case SWH_STATUS_NOT_FOUND:
+		label = "not found";
+		break;
+	default:
+		label = "unknown";
+		break;
+	}
+	app_log(LOG_INFO, "[%zu/%zu] %s: %s", idx, total, url, label);
 
 	if (result.rate_remaining >= 0 && result.rate_remaining <= 1) {
 		app_log(LOG_INFO,
@@ -130,8 +147,8 @@ swh_checker_run(void)
 	checked = skipped = failed = 0;
 
 	for (i = 0; i < set.count; i++) {
-		if (check_one_origin(set.urls[i], now, &checked, &skipped,
-		    &failed))
+		if (check_one_origin(set.urls[i], i + 1, set.count, now,
+		    &checked, &skipped, &failed))
 			break;
 	}
 

@@ -73,4 +73,11 @@ int	swh_cache_get(const char *original_url, int *status, time_t *checked_at,
 int	swh_cache_set(const char *original_url, int status, time_t checked_at,
 	    unsigned check_count);
 
+/* ------------------------------------------------------------ origin_cache */
+
+int	origin_cache_get(const char *original_url, int *status,
+	    time_t *checked_at, unsigned *check_count);
+int	origin_cache_set(const char *original_url, int status,
+	    time_t checked_at, unsigned check_count);
+
 #endif /* !CSTARS_MODELS_H */

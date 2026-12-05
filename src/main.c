@@ -20,6 +20,7 @@
 #include "models.h"
 #include "readme.h"
 #include "strutil.h"
+#include "origin_checker.h"
 #include "swh.h"
 #include "swh_checker.h"
 #include "validate.h"
@@ -143,17 +144,42 @@ usage(const char *prog)
 	    "Usage: %s --serve|-s\n"
 	    "       %s --create-admin|-c [username]\n"
 	    "       %s --swh-check\n"
+	    "       %s --origin-check\n"
 	    "       %s --export|-e [dir]\n"
 	    "       %s --import-sql|-i <path>\n"
+	    "       %s --init-db\n"
 	    "       %s --help|-h\n"
 	    "\n"
 	    "  --serve, -s              start the web server\n"
 	    "  --create-admin, -c       create the single admin (interactive)\n"
 	    "  --swh-check              one Software Heritage sweep\n"
+	    "  --origin-check           probe whether upstream origins still exist\n"
 	    "  --export, -e [dir]       write cstars.md + cstars.sql\n"
 	    "  --import-sql, -i <path>  restore content from a SQL dump\n"
-	    "  --help, -h               show this help\n",
-	    prog, prog, prog, prog, prog, prog);
+	    "  --init-db                create empty DB if missing (no wipe)\n"
+	    "  --help, -h               show this help\n"
+	    "\n"
+	    "Database path: CSTARS_DATABASE (default: data/cstars.db).\n"
+	    "Example: CSTARS_DATABASE=/var/lib/cstars/cstars.db %s --init-db\n",
+	    prog, prog, prog, prog, prog, prog, prog, prog, prog);
+}
+
+/* `cstars --init-db` creates schema only when the DB file is absent. */
+static int
+run_init_db(void)
+{
+	const char	*path;
+
+	path = app_cfg.database[0] != '\0' ? app_cfg.database : DEFAULT_DATABASE;
+	if (access(path, F_OK) == 0) {
+		app_log(LOG_ERR, "init-db: database already exists: %s", path);
+		return (1);
+	}
+	if (db_setup() == -1)
+		fatal("database setup failed");
+	app_log(LOG_INFO, "init-db: created empty database at %s", path);
+	db_close();
+	return (0);
 }
 
 /* `cstars --export [dir]` writes cstars.md + cstars.sql. */
@@ -358,6 +384,18 @@ run_swh_check(void)
 	return (rc);
 }
 
+static int
+run_origin_check(void)
+{
+	int	rc;
+
+	if (db_setup() == -1)
+		fatal("database setup failed");
+	rc = origin_checker_run();
+	db_close();
+	return (rc);
+}
+
 static ecewo_app_t *
 serve_create_app(void)
 {
@@ -452,8 +490,10 @@ cli_parse_options(struct optparse *options, const char *prog,
 		{"serve",        's', OPTPARSE_NONE},
 		{"create-admin", 'c', OPTPARSE_NONE},
 		{"swh-check",     0,  OPTPARSE_NONE},
+		{"origin-check",  1,  OPTPARSE_NONE},
 		{"export",       'e', OPTPARSE_NONE},
 		{"import-sql",   'i', OPTPARSE_REQUIRED},
+		{"init-db",      'n', OPTPARSE_NONE},
 		{0, 0, 0},
 	};
 	int	option;
@@ -467,6 +507,7 @@ cli_parse_options(struct optparse *options, const char *prog,
 		case 'c':
 		case 'e':
 		case 'i':
+		case 'n':
 			if (cli_take_action(action, option, prog) == -1)
 				return (1);
 			if (option == 'i')
@@ -475,6 +516,11 @@ cli_parse_options(struct optparse *options, const char *prog,
 		case 0:
 			/* --swh-check (long-only; shortname 0). */
 			if (cli_take_action(action, 'w', prog) == -1)
+				return (1);
+			break;
+		case 1:
+			/* --origin-check (long-only; shortname 1). */
+			if (cli_take_action(action, 'o', prog) == -1)
 				return (1);
 			break;
 		case '?':
@@ -519,6 +565,10 @@ cli_dispatch(int action, struct optparse *options, const char *prog,
 		if (cli_reject_extra_args(options, prog))
 			return (1);
 		return (run_swh_check());
+	case 'o':
+		if (cli_reject_extra_args(options, prog))
+			return (1);
+		return (run_origin_check());
 	case 'e': {
 		const char	*dir = optparse_arg(options);
 
@@ -534,6 +584,10 @@ cli_dispatch(int action, struct optparse *options, const char *prog,
 		if (cli_reject_extra_args(options, prog))
 			return (1);
 		return (run_import_sql(import_path));
+	case 'n':
+		if (cli_reject_extra_args(options, prog))
+			return (1);
+		return (run_init_db());
 	default:
 		usage(prog);
 		return (1);

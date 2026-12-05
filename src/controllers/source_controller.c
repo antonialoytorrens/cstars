@@ -90,6 +90,42 @@ render_swh_badge(struct wbuf *rows, const struct source *s, const char *lang)
 	buf_lit(rows, "</a>");
 }
 
+static void
+render_origin_badge(struct wbuf *rows, const struct source *s,
+    const char *lang)
+{
+	int		status;
+	time_t		checked_at;
+	const char	*cls, *label;
+
+	if (origin_cache_get(s->original_url, &status, &checked_at, NULL) == -1)
+		status = ORIGIN_STATUS_UNKNOWN;
+	(void)checked_at;
+
+	switch (status) {
+	case ORIGIN_STATUS_ALIVE:
+		cls = "badge-ok";
+		label = i18n_t(lang, "origin.badge_alive");
+		break;
+	case ORIGIN_STATUS_GONE:
+		cls = "badge-warn";
+		label = i18n_t(lang, "origin.badge_gone");
+		break;
+	default:
+		cls = "badge-muted";
+		label = i18n_t(lang, "origin.badge_unchecked");
+		break;
+	}
+
+	buf_lit(rows, "<a class=\"badge ");
+	wbuf_append(rows, cls, strlen(cls));
+	buf_lit(rows, "\" href=\"");
+	html_escape(rows, s->original_url, strlen(s->original_url));
+	buf_lit(rows, "\">");
+	html_escape(rows, label, strlen(label));
+	buf_lit(rows, "</a>");
+}
+
 /*
  * original_url is only ever checked with v_url() (scheme/length, not
  * character content) and slug/categories come from user-editable text too,
@@ -141,6 +177,7 @@ render_source_row(struct wbuf *rows, const struct source *s,
 		html_escape(rows, cname, strlen(cname));
 		buf_lit(rows, "</a>\n");
 	}
+	render_origin_badge(rows, s, lang);
 	render_swh_badge(rows, s, lang);
 	buf_lit(rows, "\n</div>\n</article>\n");
 }
@@ -591,6 +628,11 @@ route_source_get(ecewo_request_t *req, ecewo_response_t *res)
 	view_set(v, "NOTES", s.notes);
 	view_set_raw(v, "CATEGORY_OPTIONS", opts.data, opts.offset);
 	wbuf_cleanup(&opts);
+
+	wbuf_init(&badge, 128);
+	render_origin_badge(&badge, &s, lang);
+	view_set_raw(v, "ORIGIN_BADGE", badge.data, badge.offset);
+	wbuf_cleanup(&badge);
 
 	wbuf_init(&badge, 128);
 	render_swh_badge(&badge, &s, lang);

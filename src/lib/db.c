@@ -54,6 +54,12 @@ static const char schema_sql[] =
     "    checked_at INTEGER NOT NULL DEFAULT 0,\n"
     "    check_count INTEGER NOT NULL DEFAULT 0\n"
     ");\n"
+    "CREATE TABLE IF NOT EXISTS origin_cache (\n"
+    "    original_url TEXT PRIMARY KEY,\n"
+    "    status INTEGER NOT NULL DEFAULT 0,\n"
+    "    checked_at INTEGER NOT NULL DEFAULT 0,\n"
+    "    check_count INTEGER NOT NULL DEFAULT 0\n"
+    ");\n"
     "CREATE INDEX IF NOT EXISTS idx_sources_url ON sources(original_url);\n"
     "CREATE INDEX IF NOT EXISTS idx_sc_category ON source_categories(category_slug);\n";
 
@@ -106,6 +112,14 @@ db_open(const char *path)
 		return (-1);
 	if (db_exec_pragma("PRAGMA journal_mode = WAL;",
 	    "PRAGMA journal_mode") == -1)
+		return (-1);
+	/* NORMAL is the usual companion to WAL (less fsync, still safe). */
+	if (db_exec_pragma("PRAGMA synchronous = NORMAL;",
+	    "PRAGMA synchronous") == -1)
+		return (-1);
+	/* Wait on lock instead of failing immediately (serve + swh-check). */
+	if (db_exec_pragma("PRAGMA busy_timeout = 5000;",
+	    "PRAGMA busy_timeout") == -1)
 		return (-1);
 
 	return (0);
