@@ -39,7 +39,8 @@ Environment is read from process env, then local `.env`, then
 
 ## Cron
 
-See `cronjobs` and `debian/cstars.cron.d`: hourly `./cstars --swh-check`.
+See `cronjobs` for needed periodic runs. Useful for checking Software Heritage
+availability and repository origin availability.
 
 ## i18n
 
