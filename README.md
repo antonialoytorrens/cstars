@@ -14,47 +14,23 @@ make run               # ./cstars --serve → http://127.0.0.1:48889/login
 
 ## Usage
 
+You can view the command line usage when building the program by issuing
+the following:
+
 ```sh
-make build                 # ./cstars
-make DEBUG=1 build
-make locales               # po/*.po → locale/*/LC_MESSAGES/*.mo
-make create-admin          # ./cstars --create-admin
-make run                   # ./cstars --serve
-make swh-check             # one Software Heritage sweep
-make export                # public/cstars.md + cstars.sql
-make import-sql            # restore content from public/cstars.sql (no users)
+make help
 ```
 
-CLI (single binary):
+You can view the command line usage when running the program by issuing
+the following:
 
-```text
-./cstars --help|-h
-./cstars --serve|-s
-./cstars --create-admin|-c [username]
-./cstars --swh-check
-./cstars --export|-e [dir]
-./cstars --import-sql|-i <file>
+```sh
+./cstars
 ```
-
-No arguments prints the same usage and exits with status 1.
 
 Environment is read from process env, then local `.env`, then
-`/etc/cstars/cstars.conf`.
-
-## Layout
-
-```
-src/
-├── models/
-├── lib/
-├── middleware/
-├── controllers/
-├── views/
-├── schema.sql
-└── templates/
-po/
-locale/
-```
+`/etc/cstars/cstars.conf`. In production, I encourage disabling relative path
+`.env` reading by setting `NO_DOTENV=1` in compilation stage.
 
 ## Data
 
