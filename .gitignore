@@ -79,3 +79,7 @@ cscope.*
 core
 vgcore.*
 .gdb_history
+
+# Public files
+public/cstars.md
+public/cstars.sql
