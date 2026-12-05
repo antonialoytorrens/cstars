@@ -8,10 +8,12 @@
 
 #include <sqlite3.h>
 
+/** db_close. */
 void		db_close(void);
+/** db_conn. */
 sqlite3		*db_conn(void);
 
-/* Ensure DATA_DIR exists and open+init the configured database. */
+/** Ensure DATA_DIR exists and open+init the configured database. */
 int		db_setup(void);
 
 #endif /* !CSTARS_DB_H */

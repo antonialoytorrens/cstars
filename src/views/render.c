@@ -25,8 +25,8 @@ static void	tpl_set(struct wbuf *, const char *, const char *);
 static void	view_apply_raw(struct view *);
 static void	build_lang_options(struct wbuf *, const char *);
 static void	build_lang_buttons(struct wbuf *, const char *);
-static void	build_current_path(struct wbuf *, ecewo_request_t *);
-static void	build_nav(struct wbuf *, ecewo_request_t *);
+static void	build_current_path(struct wbuf *, const ecewo_request_t *);
+static void	build_nav(struct wbuf *, const ecewo_request_t *);
 
 struct view *
 view_new(const char *template)
@@ -170,7 +170,7 @@ view_apply_raw(struct view *v)
  * pages with none of these render just the bare path, unchanged.
  */
 static void
-build_current_path(struct wbuf *out, ecewo_request_t *req)
+build_current_path(struct wbuf *out, const ecewo_request_t *req)
 {
 	static const char *const keys[] =
 	    { "category", "q", "page", "per_page" };
@@ -227,7 +227,7 @@ nav_active_href(const char *path)
 }
 
 static void
-build_nav(struct wbuf *out, ecewo_request_t *req)
+build_nav(struct wbuf *out, const ecewo_request_t *req)
 {
 	static const struct { const char *href, *key; } items[] = {
 		{ "/sources",      "nav.sources" },
@@ -297,7 +297,7 @@ view_render(ecewo_request_t *req, ecewo_response_t *res, int status,
 	struct wbuf	 layout, opts;
 	const char	*data, *lang;
 	size_t		 len;
-	char		*html;
+	const char	*html;
 
 	view_apply_raw(v);
 

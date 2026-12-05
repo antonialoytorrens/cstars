@@ -57,7 +57,7 @@
 #define ARGON2_HASH_LEN		32
 #define ARGON2_TAG_MAX		64
 
-/* ----------------------------------------------------------- data model */
+/** ----------------------------------------------------------- data model */
 
 /* unknown: never checked. not_found: checked, not (yet) in the archive. */
 #define SWH_STATUS_UNKNOWN	0
@@ -71,6 +71,7 @@
 
 #define CATEGORY_DEFAULT_COLOR	"#8b949e"
 
+/** Curated category row. */
 struct category {
 	char		slug[NAME_MAX_LEN];
 	char		name[NAME_MAX_LEN];
@@ -81,6 +82,7 @@ struct category {
 /* A source can belong to several categories. */
 #define SOURCE_MAX_CATEGORIES	8
 
+/** Curated upstream source row. */
 struct source {
 	char		slug[NAME_MAX_LEN];		/* derived from original_url */
 	char		name[NAME_MAX_LEN];		/* optional display-name override */
@@ -95,6 +97,7 @@ struct source {
 	time_t		updated_at;
 };
 
+/** Single admin account. */
 struct admin {
 	char		name[NAME_MAX_LEN];
 	char		algo[ARGON2_TAG_MAX];
@@ -104,10 +107,10 @@ struct admin {
 	char		language[8];
 };
 
-/* Opaque; defined in ecewo-session.h. Avoids pulling ecewo into every model. */
+/** Opaque; defined in ecewo-session.h. Avoids pulling ecewo into every model. */
 struct ecewo_session_s;
 
-/* Per-request state, hung off the ecewo request context. */
+/** Per-request auth/session/lang state. */
 struct req_ctx {
 	int			 authed;
 	struct admin		 user;
@@ -115,7 +118,7 @@ struct req_ctx {
 	char			 lang[8];	/* resolved for this request */
 };
 
-/* Runtime configuration; see load_config() in main.c. */
+/** Runtime configuration; see load_config() in main.c. */
 struct app_config {
 	int		tls_enabled;
 	char		bind[64];
@@ -123,16 +126,17 @@ struct app_config {
 	char		views_dir[PATH_MAX_LEN];
 	char		public_dir[PATH_MAX_LEN];
 
-	/* Optional; Software Heritage authenticated rate limit. */
+	/** Optional; Software Heritage authenticated rate limit. */
 	char		swh_token[256];
 
-	/* Export directory for cstars.md + cstars.sql (default: public). */
+	/** Export directory for cstars.md + cstars.sql (default: public). */
 	char		export_dir[PATH_MAX_LEN];
 
-	/* SQLite database path (default: data/cstars.db). */
+	/** SQLite database path (default: data/cstars.db). */
 	char		database[PATH_MAX_LEN];
 };
 
+/** Process-wide runtime configuration. */
 extern struct app_config	app_cfg;
 
 #endif /* !CSTARS_APP_H */

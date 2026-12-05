@@ -86,11 +86,11 @@ lookup_gettext(const char *lang, const char *key)
 static void
 i18n_resolve_dir(const char *dir)
 {
-	char	abs[PATH_MAX_LEN];
+	char	resolved[PATH_MAX_LEN];
 
 	str_lcpy(locale_dir, dir, sizeof(locale_dir));
-	if (realpath(dir, abs) != NULL)
-		str_lcpy(locale_dir, abs, sizeof(locale_dir));
+	if (realpath(dir, resolved) != NULL)
+		str_lcpy(locale_dir, resolved, sizeof(locale_dir));
 }
 
 /*
@@ -154,8 +154,8 @@ i18n_try_add_locale(const char *name)
 static int
 i18n_scan_catalogs(void)
 {
-	DIR		*d;
-	struct dirent	*dp;
+	DIR			*d;
+	const struct dirent	*dp;
 
 	if ((d = opendir(locale_dir)) == NULL) {
 		app_log(LOG_ERR, "cannot open locale directory %s: %s",

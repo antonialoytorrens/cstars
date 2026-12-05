@@ -28,17 +28,19 @@ struct form {
 	char			*scratch;	/* decoded copy of the body */
 };
 
-/*
+/**
  * Parses len bytes of urlencoded body. Returns 0 on success, -1 if the body
  * is unusable. Everything hangs off form->scratch; release with form_free().
  */
+/** form_parse. */
 int		 form_parse(struct form *, const void *, size_t);
+/** form_free. */
 void		 form_free(struct form *);
 
-/* Returns NULL when absent. A present-but-empty field returns "". */
+/** Returns NULL when absent. A present-but-empty field returns "". */
 const char	*form_get(const struct form *, const char *);
 
-/* Percent/plus decoding in place. Returns the new length. */
+/** Percent/plus decoding in place. Returns the new length. */
 size_t		 form_urldecode(char *);
 
 #endif /* !CSTARS_FORM_H */

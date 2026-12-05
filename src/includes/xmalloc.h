@@ -11,9 +11,13 @@
 
 #include <stddef.h>
 
+/** xmalloc. */
 void	*xmalloc(size_t);
+/** xcalloc. */
 void	*xcalloc(size_t, size_t);
+/** xrealloc. */
 void	*xrealloc(void *, size_t);
+/** xstrdup. */
 char	*xstrdup(const char *);
 
 /*
@@ -31,6 +35,7 @@ char	*xstrdup(const char *);
 #define APP_NORETURN	APP_NORETURN_STD
 #endif
 
+/** fatal. */
 APP_NORETURN void	 fatal(const char *, ...)
 			    __attribute__((format (printf, 1, 2)));
 
@@ -39,6 +44,7 @@ APP_NORETURN void	 fatal(const char *, ...)
 #define LOG_WARNING	4
 #define LOG_INFO	6
 
+/** app_log. */
 void	 app_log(int, const char *, ...)
 	    __attribute__((format (printf, 2, 3)));
 

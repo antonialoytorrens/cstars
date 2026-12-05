@@ -19,15 +19,18 @@ struct swh_result {
 	char	error[SWH_ERROR_LEN]; /* curl/setup message; empty on HTTP */
 };
 
+/** swh_init. */
 int	swh_init(void);
+/** swh_cleanup. */
 void	swh_cleanup(void);
 
-/*
+/**
  * `bearer_token` may be NULL for an unauthenticated request. Returns 0 on
  * any definitive answer (archived or not), -1 otherwise. On -1, `http_status`
  * is the API code (0 if none) and `error` is set for curl/setup failures.
  * The caller should retry later and must not record a result.
  */
+/** swh_check_origin. */
 int	swh_check_origin(const char *original_url, const char *bearer_token,
 	    struct swh_result *out);
 

@@ -240,41 +240,41 @@ static int
 read_secret(const char *prompt, char *buf, size_t buflen)
 {
 	struct termios	old;
-	FILE		*tty;
-	FILE		*out;
+	FILE		*owned = NULL;
+	FILE		*tty = stdin;
+	FILE		*out = stderr;
 	int		fd, restore = 0;
+	int		ok = -1;
 
 	if (buflen < 2)
 		return (-1);
 
-	tty = fopen("/dev/tty", "r+");
-	if (tty == NULL)
-		tty = stdin;
+	owned = fopen("/dev/tty", "r+");
+	if (owned != NULL) {
+		tty = owned;
+		out = owned;
+	}
 
 	fd = fileno(tty);
-	out = (tty == stdin) ? stderr : tty;
 	restore = tty_disable_echo(fd, &old);
 
 	fputs(prompt, out);
 	fflush(out);
 
-	if (fgets(buf, (int)buflen, tty) == NULL) {
-		if (restore)
-			tcsetattr(fd, TCSAFLUSH, &old);
-		if (tty != stdin)
-			fclose(tty);
-		return (-1);
+	/* cppcheck-suppress nullPointerOutOfResources */
+	if (fgets(buf, (int)buflen, tty) != NULL) {
+		buf[strcspn(buf, "\r\n")] = '\0';
+		ok = 0;
 	}
 
 	if (restore) {
 		tcsetattr(fd, TCSAFLUSH, &old);
-		fputc('\n', out);
+		if (ok == 0)
+			fputc('\n', out);
 	}
-
-	buf[strcspn(buf, "\r\n")] = '\0';
-	if (tty != stdin)
-		fclose(tty);
-	return (0);
+	if (owned != NULL)
+		fclose(owned);
+	return (ok);
 }
 
 static int

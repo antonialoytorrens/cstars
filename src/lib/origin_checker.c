@@ -12,54 +12,8 @@
 #include "models.h"
 #include "origin.h"
 #include "origin_checker.h"
+#include "url_set.h"
 #include "xmalloc.h"
-
-struct url_set {
-	char	**urls;
-	size_t	  count;
-	size_t	  cap;
-};
-
-static void
-url_set_add(struct url_set *set, const char *url)
-{
-	size_t	i;
-
-	for (i = 0; i < set->count; i++) {
-		if (!strcmp(set->urls[i], url))
-			return;
-	}
-
-	if (set->count == set->cap) {
-		set->cap = set->cap ? set->cap * 2 : 256;
-		set->urls = xrealloc(set->urls, set->cap * sizeof(*set->urls));
-	}
-
-	set->urls[set->count++] = xstrdup(url);
-}
-
-static void
-collect_urls(struct url_set *set)
-{
-	struct source	*srcs;
-	size_t		 n, i;
-
-	if (source_list(&srcs, &n) != 0)
-		return;
-	for (i = 0; i < n; i++)
-		url_set_add(set, srcs[i].original_url);
-	source_list_free(srcs);
-}
-
-static void
-url_set_free(struct url_set *set)
-{
-	size_t	i;
-
-	for (i = 0; i < set->count; i++)
-		free(set->urls[i]);
-	free(set->urls);
-}
 
 static void
 probe_one(const char *url, size_t idx, size_t total, time_t now,
@@ -120,7 +74,7 @@ origin_checker_run(void)
 	}
 
 	memset(&set, 0, sizeof(set));
-	collect_urls(&set);
+	url_set_collect_sources(&set);
 
 	now = time(NULL);
 	app_log(LOG_INFO, "probing %zu distinct origins", set.count);

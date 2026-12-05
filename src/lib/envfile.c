@@ -13,7 +13,8 @@ load_env_file(const char *path)
 	char	 line[2048];
 	char	*eq;
 
-	if ((fp = fopen(path, "r")) == NULL)
+	fp = fopen(path, "r");
+	if (fp == NULL)
 		return;		/* optional: no file is not an error */
 
 	while (fgets(line, sizeof(line), fp) != NULL) {
@@ -22,7 +23,8 @@ load_env_file(const char *path)
 		if (line[0] == '\0' || line[0] == '#')
 			continue;
 
-		if ((eq = strchr(line, '=')) == NULL || eq == line)
+		eq = strchr(line, '=');
+		if (eq == NULL || eq == line)
 			continue;
 
 		*eq = '\0';

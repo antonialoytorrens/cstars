@@ -30,13 +30,8 @@ route_lang_set(ecewo_request_t *req, ecewo_response_t *res)
 	if (!require_auth(req, res))
 		return;
 
-	if (form_parse(&form, ecewo_req_body(req), ecewo_req_body_len(req)) == -1 ||
-	    !csrf_verify(req, &form)) {
-		form_free(&form);
-		view_error(req, res, ECEWO_FORBIDDEN,
-		    i18n_t(ctx_lang(req), "errors.bad_request"));
+	if (form_parse_csrf(req, res, &form, ctx_lang(req)) == -1)
 		return;
-	}
 
 	lang = form_get(&form, "lang");
 	next = form_get(&form, "next");

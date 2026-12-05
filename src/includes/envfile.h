@@ -3,12 +3,13 @@
 #ifndef CSTARS_ENVFILE_H
 #define CSTARS_ENVFILE_H
 
-/*
+/**
  * Reads `path` as lines of KEY=VALUE (blank lines and #-comments skipped)
  * and setenv()s each, without overwriting a variable already set. A
  * missing file is not an error -- the config it would provide is optional,
  * not required.
  */
+/** load_env_file. */
 void	load_env_file(const char *path);
 
 #endif /* !CSTARS_ENVFILE_H */

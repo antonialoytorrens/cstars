@@ -164,7 +164,8 @@ $(BUILD)/tests/test_store: tests/test_store.c $(UNITY_SRC) \
 
 # Model/integration tests (tmpdir fixture + SQLite)
 MODEL_COMMON := src/lib/db.c src/lib/store.c src/lib/strutil.c \
-    src/lib/translit.c src/lib/wbuf.c src/lib/xmalloc.c src/lib/helpers.c
+    src/lib/translit.c src/lib/wbuf.c src/lib/xmalloc.c src/lib/helpers.c \
+    src/lib/checker_cache.c
 
 $(BUILD)/tests/test_source_model: tests/test_source_model.c $(UNITY_SRC) \
     src/models/source.c src/models/category.c src/models/swh_cache.c \
@@ -212,6 +213,33 @@ $(BUILD)/tests/test_origin_cache_model: tests/test_origin_cache_model.c $(UNITY_
 	@mkdir -p $(@D)
 	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^ $(DB_LIBS)
 
+$(BUILD)/tests/test_envfile: tests/test_envfile.c $(UNITY_SRC) \
+    src/lib/envfile.c
+	@mkdir -p $(@D)
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^
+
+$(BUILD)/tests/test_url_set: tests/test_url_set.c $(UNITY_SRC) \
+    src/lib/url_set.c src/models/source.c src/models/category.c \
+    src/models/swh_cache.c $(MODEL_COMMON) src/lib/validate.c
+	@mkdir -p $(@D)
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^ $(DB_LIBS)
+
+$(BUILD)/tests/test_xmalloc: tests/test_xmalloc.c $(UNITY_SRC) \
+    src/lib/xmalloc.c
+	@mkdir -p $(@D)
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^
+
+$(BUILD)/tests/test_swh_client: tests/test_swh_client.c $(UNITY_SRC) \
+    src/lib/swh_client.c src/lib/helpers.c src/lib/wbuf.c src/lib/xmalloc.c \
+    src/lib/strutil.c
+	@mkdir -p $(@D)
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^ $(CURL_LIBS)
+
+$(BUILD)/tests/test_origin_client: tests/test_origin_client.c $(UNITY_SRC) \
+    src/lib/origin_client.c src/lib/strutil.c src/lib/xmalloc.c
+	@mkdir -p $(@D)
+	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^ $(shell pkg-config --libs libgit2 2>/dev/null)
+
 TEST_BINS := \
     $(BUILD)/tests/test_strutil \
     $(BUILD)/tests/test_validate \
@@ -228,7 +256,12 @@ TEST_BINS := \
     $(BUILD)/tests/test_swh_cache_model \
     $(BUILD)/tests/test_origin_cache_model \
     $(BUILD)/tests/test_i18n_gettext \
-    $(BUILD)/tests/test_readme_sql
+    $(BUILD)/tests/test_readme_sql \
+    $(BUILD)/tests/test_envfile \
+    $(BUILD)/tests/test_url_set \
+    $(BUILD)/tests/test_xmalloc \
+    $(BUILD)/tests/test_swh_client \
+    $(BUILD)/tests/test_origin_client
 
 test: $(TEST_BINS)
 	@mkdir -p $(PROF_DIR)

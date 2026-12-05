@@ -26,7 +26,7 @@ error_looks_gone(void)
 		return (0);
 
 	m = err->message;
-	for (i = 0; m[i] != '\0' && i < sizeof(lower) - 1; i++)
+	for (i = 0; i < sizeof(lower) - 1 && m[i] != '\0'; i++)
 		lower[i] = (char)tolower((unsigned char)m[i]);
 	lower[i] = '\0';
 
@@ -54,9 +54,10 @@ static void
 origin_set_error(struct origin_result *out, int rc)
 {
 	const git_error	*err = git_error_last();
-	size_t		 i;
 
 	if (err != NULL && err->message != NULL && err->message[0] != '\0') {
+		size_t	i;
+
 		str_lcpy(out->error, err->message, sizeof(out->error));
 		for (i = 0; out->error[i] != '\0'; i++) {
 			if (out->error[i] == '\n' || out->error[i] == '\r')

@@ -37,7 +37,7 @@ static ecewo_cookie_options_t *session_cookie_opts(int max_age);
  * /login, so the Accept-Language header stands in for a saved preference.
  */
 static void
-ctx_load_lang(ecewo_request_t *req, struct req_ctx *ctx)
+ctx_load_lang(const ecewo_request_t *req, struct req_ctx *ctx)
 {
 	const char	*negotiated;
 

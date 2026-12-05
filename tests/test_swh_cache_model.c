@@ -106,6 +106,32 @@ static void test_swh_set_updates_existing(void)
 
 /* multiple URLs coexist independently */
 
+static void test_swh_null_args(void)
+{
+	int status;
+	time_t checked_at;
+	unsigned count;
+
+	TEST_ASSERT_EQUAL_INT(-1,
+	    swh_cache_get(NULL, &status, &checked_at, &count));
+	TEST_ASSERT_EQUAL_INT(-1,
+	    swh_cache_set(NULL, SWH_STATUS_ARCHIVED, 1, 0));
+}
+
+static void test_swh_get_without_count(void)
+{
+	int status;
+	time_t checked_at;
+	const char *url = "https://example.com/nocount";
+
+	TEST_ASSERT_EQUAL_INT(0,
+	    swh_cache_set(url, SWH_STATUS_NOT_FOUND, 42, 9));
+	TEST_ASSERT_EQUAL_INT(0,
+	    swh_cache_get(url, &status, &checked_at, NULL));
+	TEST_ASSERT_EQUAL_INT(SWH_STATUS_NOT_FOUND, status);
+	TEST_ASSERT_EQUAL_INT64(42, (long long)checked_at);
+}
+
 static void test_swh_multiple_urls_independent(void)
 {
 	int s1, s2;
@@ -136,6 +162,8 @@ int main(void)
 	RUN_TEST(test_swh_set_then_get);
 	RUN_TEST(test_swh_get_url_not_in_cache);
 	RUN_TEST(test_swh_set_updates_existing);
+	RUN_TEST(test_swh_null_args);
+	RUN_TEST(test_swh_get_without_count);
 	RUN_TEST(test_swh_multiple_urls_independent);
 
 	return UNITY_END();

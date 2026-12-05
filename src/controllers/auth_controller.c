@@ -116,13 +116,8 @@ route_login_post(ecewo_request_t *req, ecewo_response_t *res)
 		return;
 	}
 
-	if (form_parse(&form, ecewo_req_body(req), ecewo_req_body_len(req)) == -1 ||
-	    !csrf_verify(req, &form)) {
-		form_free(&form);
-		view_error(req, res, ECEWO_FORBIDDEN,
-		    i18n_t(lang, "errors.bad_request"));
+	if (form_parse_csrf(req, res, &form, lang) == -1)
 		return;
-	}
 
 	name = form_get(&form, "username");
 	if (name == NULL)

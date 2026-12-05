@@ -220,6 +220,17 @@ static void test_admin_verify_populates_out(void)
 	TEST_ASSERT_EQUAL_STRING("alice", a.name);
 }
 
+static void test_token_generate(void)
+{
+	char a[TOKEN_HEX_LEN];
+	char b[TOKEN_HEX_LEN];
+
+	token_generate(a, sizeof(a));
+	token_generate(b, sizeof(b));
+	TEST_ASSERT_EQUAL_INT((int)TOKEN_BYTES * 2, (int)strlen(a));
+	TEST_ASSERT_TRUE(strcmp(a, b) != 0);
+}
+
 int main(void)
 {
 	UNITY_BEGIN();
@@ -246,6 +257,7 @@ int main(void)
 	RUN_TEST(test_admin_update_name_preserves_language);
 	RUN_TEST(test_admin_update_password);
 	RUN_TEST(test_admin_verify_populates_out);
+	RUN_TEST(test_token_generate);
 
 	return UNITY_END();
 }

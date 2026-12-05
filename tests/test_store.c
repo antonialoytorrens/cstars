@@ -1,11 +1,38 @@
-/* Tests for src/lib/store.c (pure functions only -- no filesystem I/O). */
+/* Tests for src/lib/store.c */
 
+#define _POSIX_C_SOURCE 200809L
+
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
-#include "unity.h"
-#include "models.h"
+#include <unistd.h>
 
-void setUp(void) {}
-void tearDown(void) {}
+#include "unity.h"
+#include "app.h"
+#include "models.h"
+#include "wbuf.h"
+
+static char g_orig_cwd[4096];
+static char g_tmpdir[64];
+
+struct app_config app_cfg;
+
+void setUp(void)
+{
+	getcwd(g_orig_cwd, sizeof(g_orig_cwd));
+	strcpy(g_tmpdir, "/tmp/ms-store-XXXXXX");
+	TEST_ASSERT_NOT_NULL(mkdtemp(g_tmpdir));
+	chdir(g_tmpdir);
+}
+
+void tearDown(void)
+{
+	char cmd[128];
+
+	chdir(g_orig_cwd);
+	snprintf(cmd, sizeof(cmd), "rm -rf %s", g_tmpdir);
+	system(cmd);
+}
 
 /* store_valid_slug */
 
@@ -113,6 +140,38 @@ static void test_slugify_unmapped_multibyte_becomes_separator(void)
 	TEST_ASSERT_EQUAL_STRING("price-5", out);
 }
 
+static void test_store_read_write_roundtrip(void)
+{
+	struct wbuf b;
+	const char *payload = "hello store\n";
+
+	TEST_ASSERT_EQUAL_INT(0, store_write("blob.txt", payload, strlen(payload)));
+	wbuf_init(&b, 32);
+	TEST_ASSERT_EQUAL_INT(0, store_read("blob.txt", &b));
+	TEST_ASSERT_EQUAL_STRING(payload, wbuf_stringify(&b, NULL));
+	wbuf_cleanup(&b);
+}
+
+static void test_store_read_missing(void)
+{
+	struct wbuf b;
+
+	wbuf_init(&b, 8);
+	TEST_ASSERT_EQUAL_INT(-1, store_read("missing.txt", &b));
+	wbuf_cleanup(&b);
+}
+
+static void test_store_write_empty_and_slug_edges(void)
+{
+	char out[8];
+
+	TEST_ASSERT_EQUAL_INT(0, store_write("empty.txt", "", 0));
+	TEST_ASSERT_FALSE(store_valid_slug(""));
+	TEST_ASSERT_FALSE(store_valid_slug("-bad"));
+	TEST_ASSERT_FALSE(store_valid_slug("bad/slash"));
+	TEST_ASSERT_EQUAL_INT(-1, store_slugify_url("https://x", out, 1));
+}
+
 int main(void)
 {
 	UNITY_BEGIN();
@@ -132,6 +191,10 @@ int main(void)
 	RUN_TEST(test_slugify_transliterates_multiple_diacritics);
 	RUN_TEST(test_slugify_transliterates_cedilla_and_sharp_s);
 	RUN_TEST(test_slugify_unmapped_multibyte_becomes_separator);
+
+	RUN_TEST(test_store_read_write_roundtrip);
+	RUN_TEST(test_store_read_missing);
+	RUN_TEST(test_store_write_empty_and_slug_edges);
 
 	return UNITY_END();
 }

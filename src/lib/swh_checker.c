@@ -15,46 +15,8 @@
 #include "models.h"
 #include "swh.h"
 #include "swh_checker.h"
+#include "url_set.h"
 #include "xmalloc.h"
-
-struct url_set {
-	char	**urls;
-	size_t	  count;
-	size_t	  cap;
-};
-
-static void
-url_set_add(struct url_set *set, const char *url)
-{
-	size_t	i;
-
-	for (i = 0; i < set->count; i++) {
-		if (!strcmp(set->urls[i], url))
-			return;
-	}
-
-	if (set->count == set->cap) {
-		set->cap = set->cap ? set->cap * 2 : 256;
-		set->urls = xrealloc(set->urls, set->cap * sizeof(*set->urls));
-	}
-
-	set->urls[set->count++] = xstrdup(url);
-}
-
-static void
-collect_urls(struct url_set *set)
-{
-	struct source	*srcs;
-	size_t		 n;
-
-	if (source_list(&srcs, &n) == 0) {
-		size_t	i;
-
-		for (i = 0; i < n; i++)
-			url_set_add(set, srcs[i].original_url);
-		source_list_free(srcs);
-	}
-}
 
 static void
 log_swh_failure(const char *url, size_t idx, size_t total,
@@ -71,6 +33,23 @@ log_swh_failure(const char *url, size_t idx, size_t total,
 		    idx, total, url, result->error);
 	else
 		app_log(LOG_INFO, "[%zu/%zu] %s: failed", idx, total, url);
+}
+
+static void
+log_swh_stop(const struct swh_result *result, time_t now)
+{
+	if (result->rate_reset > 0 &&
+	    (long long)result->rate_reset > (long long)now) {
+		time_t	 reset = (time_t)result->rate_reset;
+		char	 stamp[32];
+
+		strftime(stamp, sizeof(stamp), "%Y-%m-%dT%H:%M:%S",
+		    localtime(&reset));
+		app_log(LOG_INFO, "HTTP %ld, stopping this run until %s",
+		    result->http_status, stamp);
+	} else
+		app_log(LOG_INFO, "HTTP %ld, stopping this run",
+		    result->http_status);
 }
 
 /* Returns 1 to stop the sweep. Sets *retry when the same URL should be repeated. */
@@ -99,19 +78,7 @@ handle_swh_failure(const char *url, size_t idx, size_t total,
 	}
 
 	if (action == SWH_LIMIT_STOP) {
-		if (result->rate_reset > 0 &&
-		    (long long)result->rate_reset > (long long)now) {
-			time_t	 reset = (time_t)result->rate_reset;
-			char	 stamp[32];
-
-			strftime(stamp, sizeof(stamp), "%Y-%m-%dT%H:%M:%S",
-			    localtime(&reset));
-			app_log(LOG_INFO,
-			    "HTTP %ld, stopping this run until %s",
-			    result->http_status, stamp);
-		} else
-			app_log(LOG_INFO, "HTTP %ld, stopping this run",
-			    result->http_status);
+		log_swh_stop(result, now);
 		return (1);
 	}
 
@@ -189,16 +156,6 @@ check_one_origin(const char *url, size_t idx, size_t total, time_t now,
 	return (0);
 }
 
-static void
-url_set_free(struct url_set *set)
-{
-	size_t	i;
-
-	for (i = 0; i < set->count; i++)
-		free(set->urls[i]);
-	free(set->urls);
-}
-
 int
 swh_checker_run(void)
 {
@@ -213,7 +170,7 @@ swh_checker_run(void)
 	}
 
 	memset(&set, 0, sizeof(set));
-	collect_urls(&set);
+	url_set_collect_sources(&set);
 
 	now = time(NULL);
 	app_log(LOG_INFO, "checking %zu distinct origins", set.count);

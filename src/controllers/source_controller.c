@@ -55,6 +55,33 @@ count_in_category(const struct source *srcs, size_t n, const char *slug)
 	return (c);
 }
 
+typedef void (*badge_href_fn)(struct wbuf *, const char *url);
+
+static void
+badge_href_swh(struct wbuf *out, const char *url)
+{
+	swh_browse_url(out, url);
+}
+
+static void
+badge_href_origin(struct wbuf *out, const char *url)
+{
+	html_escape(out, url, strlen(url));
+}
+
+static void
+render_badge(struct wbuf *rows, const char *cls, const char *label,
+    badge_href_fn href_fn, const char *url)
+{
+	buf_lit(rows, "<a class=\"badge ");
+	wbuf_append(rows, cls, strlen(cls));
+	buf_lit(rows, "\" href=\"");
+	href_fn(rows, url);
+	buf_lit(rows, "\">");
+	html_escape(rows, label, strlen(label));
+	buf_lit(rows, "</a>");
+}
+
 static void
 render_swh_badge(struct wbuf *rows, const struct source *s, const char *lang)
 {
@@ -81,13 +108,7 @@ render_swh_badge(struct wbuf *rows, const struct source *s, const char *lang)
 		break;
 	}
 
-	buf_lit(rows, "<a class=\"badge ");
-	wbuf_append(rows, cls, strlen(cls));
-	buf_lit(rows, "\" href=\"");
-	swh_browse_url(rows, s->original_url);
-	buf_lit(rows, "\">");
-	html_escape(rows, label, strlen(label));
-	buf_lit(rows, "</a>");
+	render_badge(rows, cls, label, badge_href_swh, s->original_url);
 }
 
 static void
@@ -117,13 +138,7 @@ render_origin_badge(struct wbuf *rows, const struct source *s,
 		break;
 	}
 
-	buf_lit(rows, "<a class=\"badge ");
-	wbuf_append(rows, cls, strlen(cls));
-	buf_lit(rows, "\" href=\"");
-	html_escape(rows, s->original_url, strlen(s->original_url));
-	buf_lit(rows, "\">");
-	html_escape(rows, label, strlen(label));
-	buf_lit(rows, "</a>");
+	render_badge(rows, cls, label, badge_href_origin, s->original_url);
 }
 
 /*
@@ -287,19 +302,21 @@ static size_t
 parse_per_page(const char *pp)
 {
 	int	err;
-	long	v;
-	size_t	i;
 
 	if (pp == NULL)
 		return (DEFAULT_PAGE_SIZE);
 
-	v = (long)str_tonum(pp, 10, 1, 100000, &err);
-	if (err != STR_OK)
-		return (DEFAULT_PAGE_SIZE);
+	{
+		long	v = (long)str_tonum(pp, 10, 1, 100000, &err);
+		size_t	i;
 
-	for (i = 0; i < PAGE_SIZES_COUNT; i++) {
-		if ((size_t)v == PAGE_SIZES[i])
-			return ((size_t)v);
+		if (err != STR_OK)
+			return (DEFAULT_PAGE_SIZE);
+
+		for (i = 0; i < PAGE_SIZES_COUNT; i++) {
+			if ((size_t)v == PAGE_SIZES[i])
+				return ((size_t)v);
+		}
 	}
 	return (DEFAULT_PAGE_SIZE);
 }
@@ -308,11 +325,11 @@ static size_t
 parse_page_num(const char *pg, size_t total_pages)
 {
 	int	err;
-	long	v;
 	size_t	page = 1;
 
 	if (pg != NULL) {
-		v = (long)str_tonum(pg, 10, 1, 1000000, &err);
+		long	v = (long)str_tonum(pg, 10, 1, 1000000, &err);
+
 		if (err == STR_OK)
 			page = (size_t)v;
 	}
@@ -322,7 +339,7 @@ parse_page_num(const char *pg, size_t total_pages)
 }
 
 static struct page_window
-compute_page_window(ecewo_request_t *req, size_t total)
+compute_page_window(const ecewo_request_t *req, size_t total)
 {
 	struct page_window	w = { 0 };
 
@@ -401,20 +418,24 @@ render_pagination(struct wbuf *out, const char *path, const char *extra_qs,
 }
 
 static void
-parse_list_filters(ecewo_request_t *req, char *filter, size_t filter_len,
-    char *q, size_t q_len)
+apply_filters(char *filter, size_t filter_len, char *q, size_t q_len,
+    const char *filter_raw, const char *q_raw)
 {
-	const char	*filter_raw, *q_raw;
-
 	filter[0] = '\0';
-	filter_raw = ecewo_query(req, "category");
 	if (filter_raw != NULL && v_slug(filter_raw))
 		str_lcpy(filter, filter_raw, filter_len);
 
 	q[0] = '\0';
-	q_raw = ecewo_query(req, "q");
 	if (q_raw != NULL)
 		str_lcpy(q, q_raw, q_len);
+}
+
+static void
+parse_list_filters(const ecewo_request_t *req, char *filter, size_t filter_len,
+    char *q, size_t q_len)
+{
+	apply_filters(filter, filter_len, q, q_len,
+	    ecewo_query(req, "category"), ecewo_query(req, "q"));
 }
 
 static size_t
@@ -491,8 +512,9 @@ render_bulk_category_options(struct wbuf *out, const struct category *cats,
 static void
 fill_sources_list_view(struct view *v, const char *lang, size_t nmatched,
     const char *q, const char *filter, const char *page_raw,
-    const char *per_page_raw, struct wbuf *sidebar, struct wbuf *rows,
-    struct wbuf *pager, struct wbuf *bulk_opts)
+    const char *per_page_raw, const struct wbuf *sidebar,
+    const struct wbuf *rows, const struct wbuf *pager,
+    const struct wbuf *bulk_opts)
 {
 	view_title(v, i18n_t(lang, "sources.title"));
 	view_setf(v, "LEDE", i18n_t(lang, "sources.lede_fmt"), nmatched);
@@ -585,15 +607,50 @@ route_sources_list(ecewo_request_t *req, ecewo_response_t *res)
 	view_render(req, res, ECEWO_OK, v);
 }
 
-void
-route_source_get(ecewo_request_t *req, ecewo_response_t *res)
+static void
+fill_source_edit_view(struct view *v, const struct source *s,
+    const char *lang)
 {
-	struct source	 s;
 	struct category	*cats;
 	struct wbuf	 opts, badge;
 	size_t		 n;
 	int		 i;
 	const char	*sel[SOURCE_MAX_CATEGORIES];
+
+	memset(sel, 0, sizeof(sel));
+	category_list(&cats, &n);
+	for (i = 0; i < s->category_count; i++)
+		sel[i] = s->categories[i];
+	wbuf_init(&opts, 512);
+	render_category_checkboxes(&opts, cats, n, sel, s->category_count);
+	category_list_free(cats);
+
+	view_title(v, i18n_t(lang, "source_form.title"));
+	view_set(v, "SLUG", s->slug);
+	view_set(v, "NAME", source_display_name(s));
+	view_set(v, "NAME_INPUT", s->name);
+	view_set(v, "NAME_DEFAULT", repo_display_name(s->original_url));
+	view_set(v, "ORIGINAL_URL", s->original_url);
+	view_set(v, "DESCRIPTION", s->description);
+	view_set(v, "NOTES", s->notes);
+	view_set_raw(v, "CATEGORY_OPTIONS", opts.data, opts.offset);
+	wbuf_cleanup(&opts);
+
+	wbuf_init(&badge, 128);
+	render_origin_badge(&badge, s, lang);
+	view_set_raw(v, "ORIGIN_BADGE", badge.data, badge.offset);
+	wbuf_cleanup(&badge);
+
+	wbuf_init(&badge, 128);
+	render_swh_badge(&badge, s, lang);
+	view_set_raw(v, "SWH_BADGE", badge.data, badge.offset);
+	wbuf_cleanup(&badge);
+}
+
+void
+route_source_get(ecewo_request_t *req, ecewo_response_t *res)
+{
+	struct source	 s;
 	struct view	*v;
 	const char	*slug, *lang;
 
@@ -609,36 +666,8 @@ route_source_get(ecewo_request_t *req, ecewo_response_t *res)
 		return;
 	}
 
-	memset(sel, 0, sizeof(sel));
-	category_list(&cats, &n);
-	for (i = 0; i < s.category_count; i++)
-		sel[i] = s.categories[i];
-	wbuf_init(&opts, 512);
-	render_category_checkboxes(&opts, cats, n, sel, s.category_count);
-	category_list_free(cats);
-
 	v = view_new("source_form.html");
-	view_title(v, i18n_t(lang, "source_form.title"));
-	view_set(v, "SLUG", s.slug);
-	view_set(v, "NAME", source_display_name(&s));
-	view_set(v, "NAME_INPUT", s.name);
-	view_set(v, "NAME_DEFAULT", repo_display_name(s.original_url));
-	view_set(v, "ORIGINAL_URL", s.original_url);
-	view_set(v, "DESCRIPTION", s.description);
-	view_set(v, "NOTES", s.notes);
-	view_set_raw(v, "CATEGORY_OPTIONS", opts.data, opts.offset);
-	wbuf_cleanup(&opts);
-
-	wbuf_init(&badge, 128);
-	render_origin_badge(&badge, &s, lang);
-	view_set_raw(v, "ORIGIN_BADGE", badge.data, badge.offset);
-	wbuf_cleanup(&badge);
-
-	wbuf_init(&badge, 128);
-	render_swh_badge(&badge, &s, lang);
-	view_set_raw(v, "SWH_BADGE", badge.data, badge.offset);
-	wbuf_cleanup(&badge);
-
+	fill_source_edit_view(v, &s, lang);
 	view_render(req, res, ECEWO_OK, v);
 }
 
@@ -763,13 +792,8 @@ route_source_post(ecewo_request_t *req, ecewo_response_t *res)
 	lang = ctx_lang(req);
 	slug = ecewo_param(req, "slug");
 
-	if (form_parse(&form, ecewo_req_body(req), ecewo_req_body_len(req)) == -1 ||
-	    !csrf_verify(req, &form)) {
-		form_free(&form);
-		view_error(req, res, ECEWO_FORBIDDEN,
-		    i18n_t(lang, "errors.bad_request"));
+	if (form_parse_csrf(req, res, &form, lang) == -1)
 		return;
-	}
 
 	if (slug == NULL || source_read(slug, &s) == -1) {
 		form_free(&form);
@@ -817,17 +841,8 @@ static void
 bulk_parse_filters(const struct form *form, char *filter, size_t filter_len,
     char *q, size_t q_len)
 {
-	const char	*filter_raw, *q_raw;
-
-	filter[0] = '\0';
-	filter_raw = form_get(form, "category");
-	if (filter_raw != NULL && v_slug(filter_raw))
-		str_lcpy(filter, filter_raw, filter_len);
-
-	q[0] = '\0';
-	q_raw = form_get(form, "q");
-	if (q_raw != NULL)
-		str_lcpy(q, q_raw, q_len);
+	apply_filters(filter, filter_len, q, q_len,
+	    form_get(form, "category"), form_get(form, "q"));
 }
 
 static void
@@ -991,13 +1006,8 @@ route_sources_bulk(ecewo_request_t *req, ecewo_response_t *res)
 
 	lang = ctx_lang(req);
 
-	if (form_parse(&form, ecewo_req_body(req), ecewo_req_body_len(req)) == -1 ||
-	    !csrf_verify(req, &form)) {
-		form_free(&form);
-		view_error(req, res, ECEWO_FORBIDDEN,
-		    i18n_t(lang, "errors.bad_request"));
+	if (form_parse_csrf(req, res, &form, lang) == -1)
 		return;
-	}
 
 	action = form_get(&form, "bulk_action");
 	all_matching = form_get(&form, "all_matching");
@@ -1064,13 +1074,8 @@ route_source_new_post(ecewo_request_t *req, ecewo_response_t *res)
 
 	lang = ctx_lang(req);
 
-	if (form_parse(&form, ecewo_req_body(req), ecewo_req_body_len(req)) == -1 ||
-	    !csrf_verify(req, &form)) {
-		form_free(&form);
-		view_error(req, res, ECEWO_FORBIDDEN,
-		    i18n_t(lang, "errors.bad_request"));
+	if (form_parse_csrf(req, res, &form, lang) == -1)
 		return;
-	}
 
 	url = form_get(&form, "original_url");
 	if (!v_url(url)) {

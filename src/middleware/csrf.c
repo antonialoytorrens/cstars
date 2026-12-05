@@ -6,9 +6,11 @@
 #include "ecewo-session.h"
 
 #include "form.h"
+#include "i18n.h"
 #include "middleware.h"
 #include "models.h"
 #include "strutil.h"
+#include "views.h"
 
 const char *
 csrf_token(ecewo_request_t *req)
@@ -36,4 +38,18 @@ csrf_verify(ecewo_request_t *req, const struct form *form)
 	expected = csrf_token(req);
 
 	return (expected[0] != '\0' && str_timingsafe_equal(expected, supplied));
+}
+
+int
+form_parse_csrf(ecewo_request_t *req, ecewo_response_t *res,
+    struct form *form, const char *lang)
+{
+	if (form_parse(form, ecewo_req_body(req), ecewo_req_body_len(req)) == -1 ||
+	    !csrf_verify(req, form)) {
+		form_free(form);
+		view_error(req, res, ECEWO_FORBIDDEN,
+		    i18n_t(lang, "errors.bad_request"));
+		return (-1);
+	}
+	return (0);
 }

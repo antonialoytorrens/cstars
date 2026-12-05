@@ -84,13 +84,8 @@ route_category_create(ecewo_request_t *req, ecewo_response_t *res)
 
 	lang = ctx_lang(req);
 
-	if (form_parse(&form, ecewo_req_body(req), ecewo_req_body_len(req)) == -1 ||
-	    !csrf_verify(req, &form)) {
-		form_free(&form);
-		view_error(req, res, ECEWO_FORBIDDEN,
-		    i18n_t(lang, "errors.bad_request"));
+	if (form_parse_csrf(req, res, &form, lang) == -1)
 		return;
-	}
 
 	name = form_get(&form, "name");
 	if (!v_category_name(name)) {
@@ -132,6 +127,50 @@ route_category_create(ecewo_request_t *req, ecewo_response_t *res)
 	view_redirect(res, "/categories");
 }
 
+static void
+category_form_set_editable(struct view *v, const struct category *c)
+{
+	struct wbuf	color, save, del;
+
+	wbuf_init(&color, 256);
+	buf_lit(&color,
+	    "<label>[[fields.color]]"
+	    "<input type=\"color\" name=\"color\" value=\"");
+	html_escape(&color, c->color, strlen(c->color));
+	buf_lit(&color, "\"></label>\n");
+	view_set_raw(v, "COLOR_FIELD", color.data, color.offset);
+	wbuf_cleanup(&color);
+
+	wbuf_init(&save, 128);
+	buf_lit(&save, "<div class=\"form-actions\">\n"
+	    "<button type=\"submit\" class=\"btn btn-primary\">"
+	    "[[actions.save]]</button>\n</div>\n");
+	view_set_raw(v, "SAVE_ACTIONS", save.data, save.offset);
+	wbuf_cleanup(&save);
+
+	/* c.slug is already restricted to [A-Za-z0-9._-] by v_slug()
+	 * at creation time; escaped here regardless, on general
+	 * principle for anything landing in an href. */
+	wbuf_init(&del, 512);
+	buf_lit(&del, "<form class=\"form-danger\" method=\"post\" "
+	    "action=\"/categories/");
+	html_escape(&del, c->slug, strlen(c->slug));
+	buf_lit(&del, "\">\n"
+	    "<input type=\"hidden\" name=\"csrf\" value=\"$CSRF$\">\n"
+	    "<input type=\"hidden\" name=\"_method\" value=\"delete\">\n"
+	    "<details class=\"confirm\">\n"
+	    "<summary class=\"btn btn-danger\">"
+	    "<span class=\"when-closed\">[[actions.delete]]</span>"
+	    "<span class=\"when-open\">[[actions.cancel]]</span></summary>\n"
+	    "<div class=\"confirm-pop confirm-pop--left\">\n"
+	    "<p>[[category_form.confirm_delete]]</p>\n"
+	    "<button type=\"submit\" class=\"btn btn-sm btn-danger\">"
+	    "[[actions.confirm_delete]]</button>\n"
+	    "</div>\n</details>\n</form>\n");
+	view_set_raw(v, "DELETE_FORM", del.data, del.offset);
+	wbuf_cleanup(&del);
+}
+
 void
 route_category_get(ecewo_request_t *req, ecewo_response_t *res)
 {
@@ -165,47 +204,8 @@ route_category_get(ecewo_request_t *req, ecewo_response_t *res)
 		view_set_lit(v, "COLOR_FIELD", "");
 		view_set_lit(v, "SAVE_ACTIONS", "");
 		view_set_lit(v, "DELETE_FORM", "");
-	} else {
-		struct wbuf	color, save, del;
-
-		wbuf_init(&color, 256);
-		buf_lit(&color,
-		    "<label>[[fields.color]]"
-		    "<input type=\"color\" name=\"color\" value=\"");
-		html_escape(&color, c.color, strlen(c.color));
-		buf_lit(&color, "\"></label>\n");
-		view_set_raw(v, "COLOR_FIELD", color.data, color.offset);
-		wbuf_cleanup(&color);
-
-		wbuf_init(&save, 128);
-		buf_lit(&save, "<div class=\"form-actions\">\n"
-		    "<button type=\"submit\" class=\"btn btn-primary\">"
-		    "[[actions.save]]</button>\n</div>\n");
-		view_set_raw(v, "SAVE_ACTIONS", save.data, save.offset);
-		wbuf_cleanup(&save);
-
-		/* c.slug is already restricted to [A-Za-z0-9._-] by v_slug()
-		 * at creation time; escaped here regardless, on general
-		 * principle for anything landing in an href. */
-		wbuf_init(&del, 512);
-		buf_lit(&del, "<form class=\"form-danger\" method=\"post\" "
-		    "action=\"/categories/");
-		html_escape(&del, c.slug, strlen(c.slug));
-		buf_lit(&del, "\">\n"
-		    "<input type=\"hidden\" name=\"csrf\" value=\"$CSRF$\">\n"
-		    "<input type=\"hidden\" name=\"_method\" value=\"delete\">\n"
-		    "<details class=\"confirm\">\n"
-		    "<summary class=\"btn btn-danger\">"
-		    "<span class=\"when-closed\">[[actions.delete]]</span>"
-		    "<span class=\"when-open\">[[actions.cancel]]</span></summary>\n"
-		    "<div class=\"confirm-pop confirm-pop--left\">\n"
-		    "<p>[[category_form.confirm_delete]]</p>\n"
-		    "<button type=\"submit\" class=\"btn btn-sm btn-danger\">"
-		    "[[actions.confirm_delete]]</button>\n"
-		    "</div>\n</details>\n</form>\n");
-		view_set_raw(v, "DELETE_FORM", del.data, del.offset);
-		wbuf_cleanup(&del);
-	}
+	} else
+		category_form_set_editable(v, &c);
 
 	view_render(req, res, ECEWO_OK, v);
 }
@@ -258,13 +258,8 @@ route_category_post(ecewo_request_t *req, ecewo_response_t *res)
 	lang = ctx_lang(req);
 	slug = ecewo_param(req, "slug");
 
-	if (form_parse(&form, ecewo_req_body(req), ecewo_req_body_len(req)) == -1 ||
-	    !csrf_verify(req, &form)) {
-		form_free(&form);
-		view_error(req, res, ECEWO_FORBIDDEN,
-		    i18n_t(lang, "errors.bad_request"));
+	if (form_parse_csrf(req, res, &form, lang) == -1)
 		return;
-	}
 
 	if (slug == NULL || category_read(slug, &c) == -1) {
 		form_free(&form);
@@ -303,7 +298,7 @@ route_categories_css(ecewo_request_t *req, ecewo_response_t *res)
 	struct category	*cats;
 	size_t		 n, i;
 	struct wbuf	 css;
-	char		*text;
+	const char	*text;
 
 	if (!require_auth(req, res))
 		return;
@@ -322,7 +317,7 @@ route_categories_css(ecewo_request_t *req, ecewo_response_t *res)
 	}
 	category_list_free(cats);
 
-	text = (char *)wbuf_stringify(&css, NULL);
+	text = wbuf_stringify(&css, NULL);
 	ecewo_header_set(res, "Content-Type", "text/css; charset=utf-8");
 	ecewo_send(res, ECEWO_OK, text, strlen(text));
 	wbuf_cleanup(&css);

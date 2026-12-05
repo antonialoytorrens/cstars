@@ -254,6 +254,37 @@ static void test_source_name_persisted(void)
 	TEST_ASSERT_EQUAL_STRING("Custom Name", out.name);
 }
 
+static void test_source_write_update_existing(void)
+{
+	struct source in, out;
+
+	make_source(&in, "https://github.com/user/upd", "first");
+	TEST_ASSERT_EQUAL_INT(0, source_write(&in));
+	str_lcpy(in.description, "second", sizeof(in.description));
+	str_lcpy(in.notes, "note", sizeof(in.notes));
+	str_lcpy(in.name, "Updated", sizeof(in.name));
+	in.updated_at = 2000000;
+	TEST_ASSERT_EQUAL_INT(0, source_write(&in));
+	TEST_ASSERT_EQUAL_INT(0, source_read(in.slug, &out));
+	TEST_ASSERT_EQUAL_STRING("second", out.description);
+	TEST_ASSERT_EQUAL_STRING("note", out.notes);
+	TEST_ASSERT_EQUAL_STRING("Updated", out.name);
+	TEST_ASSERT_EQUAL_INT64(2000000, (long long)out.updated_at);
+}
+
+static void test_source_write_rejects_invalid(void)
+{
+	struct source s;
+
+	memset(&s, 0, sizeof(s));
+	TEST_ASSERT_EQUAL_INT(-1, source_write(NULL));
+	TEST_ASSERT_EQUAL_INT(-1, source_write(&s));
+	str_lcpy(s.slug, "x", sizeof(s.slug));
+	TEST_ASSERT_EQUAL_INT(-1, source_write(&s));
+	TEST_ASSERT_EQUAL_INT(-1, source_read(NULL, &s));
+	TEST_ASSERT_EQUAL_INT(-1, source_delete(NULL));
+}
+
 int main(void)
 {
 	UNITY_BEGIN();
@@ -262,6 +293,8 @@ int main(void)
 	RUN_TEST(test_source_display_name_falls_back_when_unset);
 	RUN_TEST(test_source_display_name_uses_override);
 	RUN_TEST(test_source_name_persisted);
+	RUN_TEST(test_source_write_update_existing);
+	RUN_TEST(test_source_write_rejects_invalid);
 
 	RUN_TEST(test_source_list_empty);
 	RUN_TEST(test_source_list_two_sources);

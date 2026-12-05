@@ -52,7 +52,7 @@ profile_apply_name_lang(struct req_ctx *ctx, const char *name,
 }
 
 static const char *
-profile_apply_password(ecewo_request_t *req, struct req_ctx *ctx,
+profile_apply_password(ecewo_request_t *req, const struct req_ctx *ctx,
     const char *password, const char *password2)
 {
 	if (password == NULL || password[0] == '\0')
@@ -69,7 +69,7 @@ profile_apply_password(ecewo_request_t *req, struct req_ctx *ctx,
 
 static void
 profile_render_error(ecewo_request_t *req, ecewo_response_t *res,
-    struct req_ctx *ctx, const char *err)
+    const struct req_ctx *ctx, const char *err)
 {
 	struct view	*v;
 	char		 created[32];
@@ -94,13 +94,8 @@ route_profile_post(ecewo_request_t *req, ecewo_response_t *res)
 	if (!require_auth(req, res))
 		return;
 
-	if (form_parse(&form, ecewo_req_body(req), ecewo_req_body_len(req)) == -1 ||
-	    !csrf_verify(req, &form)) {
-		form_free(&form);
-		view_error(req, res, ECEWO_FORBIDDEN,
-		    i18n_t(ctx_lang(req), "errors.bad_request"));
+	if (form_parse_csrf(req, res, &form, ctx_lang(req)) == -1)
 		return;
-	}
 
 	ctx = ctx_get(req);
 	name = form_get(&form, "name");

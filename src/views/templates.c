@@ -30,7 +30,7 @@ static struct template	templates[TEMPLATES_MAX];
 static size_t		template_count;
 
 int
-templates_load(ecewo_app_t *app, const char *dir)
+templates_load(const ecewo_app_t *app, const char *dir)
 {
 	DIR		*d;
 	struct dirent	*dp;

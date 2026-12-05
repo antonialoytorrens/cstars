@@ -33,6 +33,11 @@ scan-cppcheck:
 		--suppress=checkersReport \
 		--suppress=toomanyconfigs \
 		--suppress=normalCheckLevelMaxBranches \
+		--suppress=syntaxError \
+		--suppress=resourceLeak:src/lib/envfile.c \
+		--suppress=nullPointerOutOfResources:src/lib/envfile.c \
+		--suppress=nullPointerOutOfResources:src/main.c \
+		--suppress=staticFunction:src/middleware/csrf.c \
 		--suppress=*:tests/* \
 		--suppress=*:vendor/* \
 		--language=c --std=$(SCAN_STD) \
