@@ -85,35 +85,52 @@ handle_swh_failure(const char *url, size_t idx, size_t total,
 	return (0);
 }
 
-/* Returns 1 to stop the run (rate limit), 0 to continue. */
-static int
-check_one_origin(const char *url, size_t idx, size_t total, time_t now,
-    int *checked, int *skipped, int *failed)
+static const char *
+swh_status_label(int status)
 {
-	struct swh_result	result;
-	int			status, have_cache, attempt;
-	unsigned		check_count;
-	time_t			checked_at;
-	const char		*label;
-
-	have_cache = (swh_cache_get(url, &status, &checked_at,
-	    &check_count) == 0);
-	if (have_cache && !check_backoff_due(checked_at, check_count, now)) {
-		(*skipped)++;
-		app_log(LOG_INFO, "[%zu/%zu] %s: skipped (backoff)",
-		    idx, total, url);
-		return (0);
+	switch (status) {
+	case SWH_STATUS_ARCHIVED:
+		return ("archived");
+	case SWH_STATUS_NOT_FOUND:
+		return ("not found");
+	default:
+		return ("unknown");
 	}
+}
 
+static int
+swh_should_stop_for_rate(const struct swh_result *result)
+{
+	if (result->rate_remaining >= 0 && result->rate_remaining <= 1) {
+		app_log(LOG_INFO,
+		    "rate limit nearly exhausted, stopping this run");
+		return (1);
+	}
+	return (0);
+}
+
+/*
+ * Probe until success or a non-retryable failure. Returns 1 to stop the
+ * sweep, 0 to continue (success or failed-but-continue). Sets *ok on success.
+ */
+static int
+swh_probe_with_retries(const char *url, size_t idx, size_t total,
+    struct swh_result *result, int *failed, int *ok)
+{
+	int	attempt;
+
+	*ok = 0;
 	for (attempt = 0;; attempt++) {
 		int	retry;
 
 		if (swh_check_origin(url,
 		    app_cfg.swh_token[0] ? app_cfg.swh_token : NULL,
-		    &result) == 0)
-			break;
+		    result) == 0) {
+			*ok = 1;
+			return (0);
+		}
 
-		if (handle_swh_failure(url, idx, total, &result, attempt,
+		if (handle_swh_failure(url, idx, total, result, attempt,
 		    &retry)) {
 			(*failed)++;
 			return (1);
@@ -124,6 +141,31 @@ check_one_origin(const char *url, size_t idx, size_t total, time_t now,
 		(*failed)++;
 		return (0);
 	}
+}
+
+/* Returns 1 to stop the run (rate limit), 0 to continue. */
+static int
+check_one_origin(const char *url, size_t idx, size_t total, time_t now,
+    int *checked, int *skipped, int *failed)
+{
+	struct swh_result	result;
+	int			status, have_cache, ok;
+	unsigned		check_count;
+	time_t			checked_at;
+
+	have_cache = (swh_cache_get(url, &status, &checked_at,
+	    &check_count) == 0);
+	if (have_cache && !check_backoff_due(checked_at, check_count, now)) {
+		(*skipped)++;
+		app_log(LOG_INFO, "[%zu/%zu] %s: skipped (backoff)",
+		    idx, total, url);
+		return (0);
+	}
+
+	if (swh_probe_with_retries(url, idx, total, &result, failed, &ok))
+		return (1);
+	if (!ok)
+		return (0);
 
 	if (have_cache && status == result.status)
 		check_count++;
@@ -133,24 +175,11 @@ check_one_origin(const char *url, size_t idx, size_t total, time_t now,
 	swh_cache_set(url, result.status, now, check_count);
 	(*checked)++;
 
-	switch (result.status) {
-	case SWH_STATUS_ARCHIVED:
-		label = "archived";
-		break;
-	case SWH_STATUS_NOT_FOUND:
-		label = "not found";
-		break;
-	default:
-		label = "unknown";
-		break;
-	}
-	app_log(LOG_INFO, "[%zu/%zu] %s: %s", idx, total, url, label);
+	app_log(LOG_INFO, "[%zu/%zu] %s: %s", idx, total, url,
+	    swh_status_label(result.status));
 
-	if (result.rate_remaining >= 0 && result.rate_remaining <= 1) {
-		app_log(LOG_INFO,
-		    "rate limit nearly exhausted, stopping this run");
+	if (swh_should_stop_for_rate(&result))
 		return (1);
-	}
 
 	nanosleep(&(struct timespec){ .tv_nsec = 200000000 }, NULL);
 	return (0);

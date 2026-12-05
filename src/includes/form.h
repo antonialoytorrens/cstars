@@ -17,15 +17,22 @@
  */
 #define FORM_MAX_FIELDS	256
 
+/** One decoded key/value pair from a form body. */
 struct form_field {
+	/** Field name; points into scratch. */
 	char	*key;
-	char	*value;		/* never NULL; "" for a valueless pair */
+	/** Field value; never NULL ("" when valueless). */
+	char	*value;
 };
 
+/** Parsed urlencoded form; release with form_free(). */
 struct form {
+	/** Fixed array of decoded fields. */
 	struct form_field	fields[FORM_MAX_FIELDS];
+	/** Number of valid entries in fields. */
 	size_t			count;
-	char			*scratch;	/* decoded copy of the body */
+	/** Owned decoded copy of the body; fields point here. */
+	char			*scratch;
 };
 
 /**

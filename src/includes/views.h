@@ -16,19 +16,29 @@ const char	*template_get(const char *, size_t *);
 
 #define VIEW_MAX_RAW	8
 
+/** Unescaped substitution slot for a template variable. */
 struct raw_slot {
+	/** Template key without $ delimiters. */
 	char	*key;
+	/** Raw bytes to inject. */
 	uint8_t	*val;
+	/** Length of val. */
 	size_t	 len;
 };
 
+/** In-progress page render before view_render(). */
 struct view {
+	/** Growing HTML body buffer. */
 	struct wbuf	*body;
+	/** Document title; may be NULL. */
 	char		*title;
+	/** Raw (unescaped) substitutions. */
 	struct raw_slot	 raw[VIEW_MAX_RAW];
+	/** Number of used raw slots. */
 	size_t		 nraw;
 };
 
+/** Allocate a view seeded from template @p name. */
 struct view	*view_new(const char *);
 
 #define view_set_lit(v, k, s)	view_set_raw(v, k, s, sizeof(s) - 1)
@@ -37,9 +47,15 @@ struct view	*view_new(const char *);
 void	view_set(struct view *, const char *, const char *);
 /** view_set_raw. */
 void	view_set_raw(struct view *, const char *, const void *, size_t);
+#if defined(__GNUC__)
+#define VIEW_PRINTF(f, a)	__attribute__((format(printf, (f), (a))))
+#else
+#define VIEW_PRINTF(f, a)
+#endif
+
 /** view_setf. */
 void	view_setf(struct view *, const char *, const char *, ...)
-	    __attribute__((format (printf, 3, 4)));
+	    VIEW_PRINTF(3, 4);
 /** view_title. */
 void	view_title(struct view *, const char *);
 

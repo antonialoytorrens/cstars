@@ -86,6 +86,26 @@ db_exec_pragma(const char *sql, const char *label)
 }
 
 static int
+db_apply_pragmas(void)
+{
+	if (db_exec_pragma("PRAGMA foreign_keys = ON;",
+	    "PRAGMA foreign_keys") == -1)
+		return (-1);
+	if (db_exec_pragma("PRAGMA journal_mode = WAL;",
+	    "PRAGMA journal_mode") == -1)
+		return (-1);
+	/* NORMAL is the usual companion to WAL (less fsync, still safe). */
+	if (db_exec_pragma("PRAGMA synchronous = NORMAL;",
+	    "PRAGMA synchronous") == -1)
+		return (-1);
+	/* Wait on lock instead of failing immediately (serve + swh-check). */
+	if (db_exec_pragma("PRAGMA busy_timeout = 5000;",
+	    "PRAGMA busy_timeout") == -1)
+		return (-1);
+	return (0);
+}
+
+static int
 db_open(const char *path)
 {
 	int	rc;
@@ -107,22 +127,7 @@ db_open(const char *path)
 		return (-1);
 	}
 
-	if (db_exec_pragma("PRAGMA foreign_keys = ON;",
-	    "PRAGMA foreign_keys") == -1)
-		return (-1);
-	if (db_exec_pragma("PRAGMA journal_mode = WAL;",
-	    "PRAGMA journal_mode") == -1)
-		return (-1);
-	/* NORMAL is the usual companion to WAL (less fsync, still safe). */
-	if (db_exec_pragma("PRAGMA synchronous = NORMAL;",
-	    "PRAGMA synchronous") == -1)
-		return (-1);
-	/* Wait on lock instead of failing immediately (serve + swh-check). */
-	if (db_exec_pragma("PRAGMA busy_timeout = 5000;",
-	    "PRAGMA busy_timeout") == -1)
-		return (-1);
-
-	return (0);
+	return (db_apply_pragmas());
 }
 
 void

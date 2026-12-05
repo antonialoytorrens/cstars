@@ -14,6 +14,24 @@
 
 #define ORIGIN_TIMEOUT_MS	30000
 
+/*
+ * Hosting sites often answer missing public repos with 401 and a
+ * generic auth error (anti-enumeration). For anonymous probes of
+ * curated public upstreams, treat that like gone.
+ */
+static const char *const gone_substrings[] = {
+	"404",
+	"not found",
+	"does not exist",
+	"couldn't find",
+	"could not find",
+	"no such",
+	"repository not found",
+	"authentication required but no callback set",
+	"authentication failed",
+	"unauthorized",
+};
+
 static int
 error_looks_gone(void)
 {
@@ -30,22 +48,11 @@ error_looks_gone(void)
 		lower[i] = (char)tolower((unsigned char)m[i]);
 	lower[i] = '\0';
 
-	/*
-	 * Hosting sites often answer missing public repos with 401 and a
-	 * generic auth error (anti-enumeration). For anonymous probes of
-	 * curated public upstreams, treat that like gone.
-	 */
-	if (strstr(lower, "404") != NULL ||
-	    strstr(lower, "not found") != NULL ||
-	    strstr(lower, "does not exist") != NULL ||
-	    strstr(lower, "couldn't find") != NULL ||
-	    strstr(lower, "could not find") != NULL ||
-	    strstr(lower, "no such") != NULL ||
-	    strstr(lower, "repository not found") != NULL ||
-	    strstr(lower, "authentication required but no callback set") != NULL ||
-	    strstr(lower, "authentication failed") != NULL ||
-	    strstr(lower, "unauthorized") != NULL)
-		return (1);
+	for (i = 0; i < sizeof(gone_substrings) / sizeof(gone_substrings[0]);
+	    i++) {
+		if (strstr(lower, gone_substrings[i]) != NULL)
+			return (1);
+	}
 
 	return (0);
 }
@@ -67,6 +74,26 @@ origin_set_error(struct origin_result *out, int rc)
 	}
 
 	snprintf(out->error, sizeof(out->error), "libgit2 error %d", rc);
+}
+
+/* Shared gone/error path for create/connect/ls failures. */
+static int
+origin_handle_git_error(git_remote *remote, int disconnect, int rc,
+    struct origin_result *out)
+{
+	int	gone = error_looks_gone();
+
+	if (!gone)
+		origin_set_error(out, rc);
+	if (disconnect)
+		git_remote_disconnect(remote);
+	if (remote != NULL)
+		git_remote_free(remote);
+	if (gone) {
+		out->status = ORIGIN_STATUS_GONE;
+		return (0);
+	}
+	return (-1);
 }
 
 int
@@ -92,7 +119,7 @@ origin_probe(const char *original_url, struct origin_result *out)
 	git_remote			*remote = NULL;
 	const git_remote_head		**heads = NULL;
 	size_t				 nheads = 0;
-	int				 rc, gone;
+	int				 rc;
 
 	out->status = ORIGIN_STATUS_UNKNOWN;
 	out->error[0] = '\0';
@@ -103,41 +130,16 @@ origin_probe(const char *original_url, struct origin_result *out)
 	}
 
 	rc = git_remote_create_detached(&remote, original_url);
-	if (rc < 0) {
-		if (error_looks_gone()) {
-			out->status = ORIGIN_STATUS_GONE;
-			return (0);
-		}
-		origin_set_error(out, rc);
-		return (-1);
-	}
+	if (rc < 0)
+		return (origin_handle_git_error(NULL, 0, rc, out));
 
 	rc = git_remote_connect(remote, GIT_DIRECTION_FETCH, NULL, NULL, NULL);
-	if (rc < 0) {
-		gone = error_looks_gone();
-		if (!gone)
-			origin_set_error(out, rc);
-		git_remote_free(remote);
-		if (gone) {
-			out->status = ORIGIN_STATUS_GONE;
-			return (0);
-		}
-		return (-1);
-	}
+	if (rc < 0)
+		return (origin_handle_git_error(remote, 0, rc, out));
 
 	rc = git_remote_ls(&heads, &nheads, remote);
-	if (rc < 0) {
-		gone = error_looks_gone();
-		if (!gone)
-			origin_set_error(out, rc);
-		git_remote_disconnect(remote);
-		git_remote_free(remote);
-		if (gone) {
-			out->status = ORIGIN_STATUS_GONE;
-			return (0);
-		}
-		return (-1);
-	}
+	if (rc < 0)
+		return (origin_handle_git_error(remote, 1, rc, out));
 
 	git_remote_disconnect(remote);
 	git_remote_free(remote);

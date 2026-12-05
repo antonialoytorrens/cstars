@@ -351,6 +351,16 @@ admin_name_available(const char *old_name, const char *new_name)
 	return (admin_lookup(new_name, &tmp) != 0);
 }
 
+static int
+admin_validate_new_name(const char *old_name, const char *new_name)
+{
+	if (old_name == NULL || new_name == NULL || *new_name == '\0')
+		return (-1);
+	if (strchr(new_name, '/') != NULL || strlen(new_name) > 64)
+		return (-1);
+	return (0);
+}
+
 int
 admin_update_name(const char *old_name, const char *new_name)
 {
@@ -358,9 +368,7 @@ admin_update_name(const char *old_name, const char *new_name)
 	sqlite3_stmt	*st = NULL;
 	int		 rc;
 
-	if (old_name == NULL || new_name == NULL || *new_name == '\0')
-		return (-1);
-	if (strchr(new_name, '/') != NULL || strlen(new_name) > 64)
+	if (admin_validate_new_name(old_name, new_name) == -1)
 		return (-1);
 	if ((db = db_conn()) == NULL)
 		return (-1);

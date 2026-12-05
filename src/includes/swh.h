@@ -11,17 +11,23 @@
 
 #define SWH_ERROR_LEN	160
 
+/** Result of one Software Heritage origin lookup. */
 struct swh_result {
-	int	status;		/* SWH_STATUS_ARCHIVED or SWH_STATUS_NOT_FOUND */
-	long	http_status;	/* 0 if the server sent no status line */
-	long	rate_remaining;	/* -1 if the header was absent */
-	long	rate_reset;	/* unix time; 0 if the header was absent */
-	char	error[SWH_ERROR_LEN]; /* curl/setup message; empty on HTTP */
+	/** SWH_STATUS_ARCHIVED or SWH_STATUS_NOT_FOUND. */
+	int	status;
+	/** HTTP status; 0 if the server sent no status line. */
+	long	http_status;
+	/** Remaining requests; -1 if the header was absent. */
+	long	rate_remaining;
+	/** Unix reset time; 0 if the header was absent. */
+	long	rate_reset;
+	/** curl/setup message; empty on a normal HTTP answer. */
+	char	error[SWH_ERROR_LEN];
 };
 
-/** swh_init. */
+/** Initialize libcurl for SWH requests. */
 int	swh_init(void);
-/** swh_cleanup. */
+/** Tear down the shared curl handle and global curl state. */
 void	swh_cleanup(void);
 
 /**
@@ -30,7 +36,6 @@ void	swh_cleanup(void);
  * is the API code (0 if none) and `error` is set for curl/setup failures.
  * The caller should retry later and must not record a result.
  */
-/** swh_check_origin. */
 int	swh_check_origin(const char *original_url, const char *bearer_token,
 	    struct swh_result *out);
 

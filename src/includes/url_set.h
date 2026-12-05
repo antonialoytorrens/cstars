@@ -9,8 +9,11 @@
 
 /** Growing set of unique URL strings. */
 struct url_set {
+	/** Owned URL strings; length is @c count. */
 	char	**urls;
+	/** Number of unique URLs stored. */
 	size_t	  count;
+	/** Allocated capacity of @c urls. */
 	size_t	  cap;
 };
 

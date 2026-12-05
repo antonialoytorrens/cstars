@@ -31,13 +31,14 @@ char	*xstrdup(const char *);
 #endif
 #if defined(__GNUC__)
 #define APP_NORETURN	APP_NORETURN_STD __attribute__((noreturn))
+#define APP_PRINTF(f, a)	__attribute__((format(printf, (f), (a))))
 #else
 #define APP_NORETURN	APP_NORETURN_STD
+#define APP_PRINTF(f, a)
 #endif
 
 /** fatal. */
-APP_NORETURN void	 fatal(const char *, ...)
-			    __attribute__((format (printf, 1, 2)));
+APP_NORETURN void	 fatal(const char *, ...) APP_PRINTF(1, 2);
 
 /* Severity levels mirror syslog's. */
 #define LOG_ERR		3
@@ -45,7 +46,6 @@ APP_NORETURN void	 fatal(const char *, ...)
 #define LOG_INFO	6
 
 /** app_log. */
-void	 app_log(int, const char *, ...)
-	    __attribute__((format (printf, 2, 3)));
+void	 app_log(int, const char *, ...) APP_PRINTF(2, 3);
 
 #endif /* !CSTARS_XMALLOC_H */

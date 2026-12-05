@@ -224,13 +224,43 @@ source_prepare_insert(sqlite3 *db, const struct source *s, sqlite3_stmt **st)
 	return (0);
 }
 
+/* Prepare + step insert/update. Leaves *st NULL on success or after fail. */
+static int
+source_write_upsert(sqlite3 *db, const struct source *s, int exists,
+    sqlite3_stmt **st)
+{
+	int	rc;
+
+	if (exists) {
+		if (source_prepare_update(db, s, st) == -1)
+			return (-1);
+	} else if (source_prepare_insert(db, s, st) == -1) {
+		return (-1);
+	}
+
+	rc = sqlite3_step(*st);
+	sqlite3_finalize(*st);
+	*st = NULL;
+	return (rc == SQLITE_DONE ? 0 : -1);
+}
+
+static int
+source_write_commit_categories(sqlite3 *db, const struct source *s)
+{
+	if (source_set_categories(db, s->slug, s) == -1)
+		return (-1);
+	if (sqlite3_exec(db, "COMMIT", NULL, NULL, NULL) != SQLITE_OK)
+		return (-1);
+	return (0);
+}
+
 int
 source_write(const struct source *s)
 {
 	sqlite3		*db;
 	sqlite3_stmt	*st = NULL;
 	struct source	 existing;
-	int		 rc, exists;
+	int		 exists;
 
 	if (s == NULL || s->slug[0] == '\0' || s->original_url[0] == '\0')
 		return (-1);
@@ -238,31 +268,17 @@ source_write(const struct source *s)
 		return (-1);
 
 	exists = (source_read(s->slug, &existing) == 0);
+	(void)existing;
 
 	if (sqlite3_exec(db, "BEGIN", NULL, NULL, NULL) != SQLITE_OK)
 		return (-1);
 
-	if (exists) {
-		/* PK change: recreate row under new slug.
-		 * Handled by callers who delete+write; here upsert by slug. */
-		(void)existing;
-		if (source_prepare_update(db, s, &st) == -1)
-			goto fail;
-	} else if (source_prepare_insert(db, s, &st) == -1) {
-		goto fail;
-	}
-
-	rc = sqlite3_step(st);
-	sqlite3_finalize(st);
-	st = NULL;
-	if (rc != SQLITE_DONE)
+	if (source_write_upsert(db, s, exists, &st) == -1)
 		goto fail;
 
-	if (source_set_categories(db, s->slug, s) == -1)
+	if (source_write_commit_categories(db, s) == -1)
 		goto fail;
 
-	if (sqlite3_exec(db, "COMMIT", NULL, NULL, NULL) != SQLITE_OK)
-		goto fail;
 	return (0);
 
 fail:

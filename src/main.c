@@ -482,6 +482,51 @@ cli_take_action(int *action, int option, const char *prog)
 }
 
 static int
+cli_is_short_action(int option)
+{
+	return (option == 's' || option == 'c' || option == 'e' ||
+	    option == 'i' || option == 'n');
+}
+
+/* Returns -2 to keep parsing, else an exit status for main(). */
+static int
+cli_handle_option(int option, struct optparse *options, const char *prog,
+    int *action, const char **import_path)
+{
+	if (option == 'h') {
+		usage(prog);
+		return (0);
+	}
+
+	if (cli_is_short_action(option)) {
+		if (cli_take_action(action, option, prog) == -1)
+			return (1);
+		if (option == 'i')
+			*import_path = options->optarg;
+		return (-2);
+	}
+
+	if (option == 0) {
+		/* --swh-check (long-only; shortname 0). */
+		if (cli_take_action(action, 'w', prog) == -1)
+			return (1);
+		return (-2);
+	}
+
+	if (option == 1) {
+		/* --origin-check (long-only; shortname 1). */
+		if (cli_take_action(action, 'o', prog) == -1)
+			return (1);
+		return (-2);
+	}
+
+	if (option == '?')
+		fprintf(stderr, "%s\n", options->errmsg);
+	usage(prog);
+	return (1);
+}
+
+static int
 cli_parse_options(struct optparse *options, const char *prog,
     int *action, const char **import_path)
 {
@@ -499,38 +544,11 @@ cli_parse_options(struct optparse *options, const char *prog,
 	int	option;
 
 	while ((option = optparse_long(options, longopts, NULL)) != -1) {
-		switch (option) {
-		case 'h':
-			usage(prog);
-			return (0);
-		case 's':
-		case 'c':
-		case 'e':
-		case 'i':
-		case 'n':
-			if (cli_take_action(action, option, prog) == -1)
-				return (1);
-			if (option == 'i')
-				*import_path = options->optarg;
-			break;
-		case 0:
-			/* --swh-check (long-only; shortname 0). */
-			if (cli_take_action(action, 'w', prog) == -1)
-				return (1);
-			break;
-		case 1:
-			/* --origin-check (long-only; shortname 1). */
-			if (cli_take_action(action, 'o', prog) == -1)
-				return (1);
-			break;
-		case '?':
-			fprintf(stderr, "%s\n", options->errmsg);
-			usage(prog);
-			return (1);
-		default:
-			usage(prog);
-			return (1);
-		}
+		int	rc = cli_handle_option(option, options, prog, action,
+		    import_path);
+
+		if (rc != -2)
+			return (rc);
 	}
 	return (-2);	/* continue to dispatch */
 }
@@ -545,49 +563,76 @@ cli_reject_extra_args(struct optparse *options, const char *prog)
 	return (0);
 }
 
+/* Reject leftover argv, then run. Cognitive load lives in the helpers. */
+static int
+cli_run_after_reject(struct optparse *options, const char *prog,
+    int (*fn)(void))
+{
+	if (cli_reject_extra_args(options, prog))
+		return (1);
+	return (fn());
+}
+
+static int
+cli_run_serve(struct optparse *options, const char *prog)
+{
+	if (cli_reject_extra_args(options, prog))
+		return (1);
+	return (run_serve(prog));
+}
+
+static int
+cli_run_create_admin(struct optparse *options, const char *prog)
+{
+	const char	*user = optparse_arg(options);
+
+	if (cli_reject_extra_args(options, prog))
+		return (1);
+	return (run_create_admin(user));
+}
+
+static int
+cli_run_export(struct optparse *options, const char *prog)
+{
+	const char	*dir = optparse_arg(options);
+
+	if (cli_reject_extra_args(options, prog))
+		return (1);
+	return (run_export(dir != NULL ? dir : app_cfg.export_dir));
+}
+
+static int
+cli_run_import(struct optparse *options, const char *prog,
+    const char *import_path)
+{
+	if (import_path == NULL) {
+		usage(prog);
+		return (1);
+	}
+	if (cli_reject_extra_args(options, prog))
+		return (1);
+	return (run_import_sql(import_path));
+}
+
 static int
 cli_dispatch(int action, struct optparse *options, const char *prog,
     const char *import_path)
 {
 	switch (action) {
 	case 's':
-		if (cli_reject_extra_args(options, prog))
-			return (1);
-		return (run_serve(prog));
-	case 'c': {
-		const char	*user = optparse_arg(options);
-
-		if (cli_reject_extra_args(options, prog))
-			return (1);
-		return (run_create_admin(user));
-	}
+		return (cli_run_serve(options, prog));
+	case 'c':
+		return (cli_run_create_admin(options, prog));
 	case 'w':
-		if (cli_reject_extra_args(options, prog))
-			return (1);
-		return (run_swh_check());
+		return (cli_run_after_reject(options, prog, run_swh_check));
 	case 'o':
-		if (cli_reject_extra_args(options, prog))
-			return (1);
-		return (run_origin_check());
-	case 'e': {
-		const char	*dir = optparse_arg(options);
-
-		if (cli_reject_extra_args(options, prog))
-			return (1);
-		return (run_export(dir != NULL ? dir : app_cfg.export_dir));
-	}
+		return (cli_run_after_reject(options, prog, run_origin_check));
+	case 'e':
+		return (cli_run_export(options, prog));
 	case 'i':
-		if (import_path == NULL) {
-			usage(prog);
-			return (1);
-		}
-		if (cli_reject_extra_args(options, prog))
-			return (1);
-		return (run_import_sql(import_path));
+		return (cli_run_import(options, prog, import_path));
 	case 'n':
-		if (cli_reject_extra_args(options, prog))
-			return (1);
-		return (run_init_db());
+		return (cli_run_after_reject(options, prog, run_init_db));
 	default:
 		usage(prog);
 		return (1);

@@ -967,6 +967,22 @@ bulk_append_query(struct wbuf *target, char *sep, const char *key,
 	*sep = '&';
 }
 
+static int
+bulk_form_value_empty(const char *value)
+{
+	return (value == NULL || value[0] == '\0');
+}
+
+static int
+bulk_query_empty(const char *category, const char *q, const char *page,
+    const char *per_page)
+{
+	return (bulk_form_value_empty(category) &&
+	    bulk_form_value_empty(q) &&
+	    bulk_form_value_empty(page) &&
+	    bulk_form_value_empty(per_page));
+}
+
 /* Preserve the current filter/page across the redirect, same as the
  * search box already does. */
 static void
@@ -981,13 +997,10 @@ bulk_build_redirect(struct wbuf *target, const struct form *form)
 	per_page = form_get(form, "per_page");
 
 	buf_lit(target, "/sources");
-	if ((category == NULL || category[0] == '\0') &&
-	    (q == NULL || q[0] == '\0') &&
-	    (page == NULL || page[0] == '\0') &&
-	    (per_page == NULL || per_page[0] == '\0'))
+	if (bulk_query_empty(category, q, page, per_page))
 		return;
 
-	if (category != NULL && category[0] != '\0' && v_slug(category))
+	if (!bulk_form_value_empty(category) && v_slug(category))
 		bulk_append_query(target, &sep, "category", category, 0);
 	bulk_append_query(target, &sep, "q", q, 1);
 	bulk_append_query(target, &sep, "per_page", per_page, 1);

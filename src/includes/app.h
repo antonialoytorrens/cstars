@@ -73,10 +73,14 @@
 
 /** Curated category row. */
 struct category {
+	/** URL-safe identifier. */
 	char		slug[NAME_MAX_LEN];
+	/** Display name. */
 	char		name[NAME_MAX_LEN];
+	/** Optional longer blurb. */
 	char		description[TEXT_MAX_LEN];
-	char		color[8];		/* "#rrggbb" */
+	/** Hex color "#rrggbb". */
+	char		color[8];
 };
 
 /* A source can belong to several categories. */
@@ -84,26 +88,43 @@ struct category {
 
 /** Curated upstream source row. */
 struct source {
-	char		slug[NAME_MAX_LEN];		/* derived from original_url */
-	char		name[NAME_MAX_LEN];		/* optional display-name override */
+	/** Derived from original_url. */
+	char		slug[NAME_MAX_LEN];
+	/** Optional display-name override. */
+	char		name[NAME_MAX_LEN];
+	/** Canonical upstream Git URL. */
 	char		original_url[URL_MAX_LEN];
+	/** Short summary shown in lists. */
 	char		description[TEXT_MAX_LEN];
+	/** Assigned category slugs. */
 	char		categories[SOURCE_MAX_CATEGORIES][NAME_MAX_LEN];
+	/** Number of entries in categories. */
 	int		category_count;
+	/** Free-form curator notes. */
 	char		notes[TEXT_MAX_LEN];
+	/** Cached SWH_STATUS_* value. */
 	int		swh_status;
+	/** Unix time of last SWH check. */
 	time_t		swh_checked_at;
+	/** Row creation time. */
 	time_t		created_at;
+	/** Row last-update time. */
 	time_t		updated_at;
 };
 
 /** Single admin account. */
 struct admin {
+	/** Login username. */
 	char		name[NAME_MAX_LEN];
+	/** Argon2 algorithm tag. */
 	char		algo[ARGON2_TAG_MAX];
+	/** Hex-encoded salt. */
 	char		salt[TOKEN_HEX_LEN];
+	/** Hex-encoded password hash. */
 	char		hash[(ARGON2_HASH_LEN * 2) + 1];
+	/** Account creation time. */
 	time_t		created;
+	/** Preferred UI language code. */
 	char		language[8];
 };
 
@@ -112,18 +133,27 @@ struct ecewo_session_s;
 
 /** Per-request auth/session/lang state. */
 struct req_ctx {
+	/** Non-zero when the request is authenticated. */
 	int			 authed;
+	/** Loaded admin row when authed. */
 	struct admin		 user;
+	/** ecewo session handle; may be NULL. */
 	struct ecewo_session_s	*sess;
-	char			 lang[8];	/* resolved for this request */
+	/** Resolved language for this request. */
+	char			 lang[8];
 };
 
 /** Runtime configuration; see load_config() in main.c. */
 struct app_config {
+	/** Non-zero to enable TLS in the server. */
 	int		tls_enabled;
+	/** Bind address (e.g. 127.0.0.1). */
 	char		bind[64];
+	/** Listen port. */
 	unsigned short	port;
+	/** Directory of HTML templates. */
 	char		views_dir[PATH_MAX_LEN];
+	/** Static assets directory. */
 	char		public_dir[PATH_MAX_LEN];
 
 	/** Optional; Software Heritage authenticated rate limit. */

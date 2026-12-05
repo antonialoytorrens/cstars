@@ -178,6 +178,30 @@ slugify_append_dash(char *out, size_t len, size_t *o, int *dash)
 	}
 }
 
+static const char *
+slugify_strip_scheme(const char *url)
+{
+	if (str_hasprefix(url, "https://"))
+		return (url + 8);
+	if (str_hasprefix(url, "http://"))
+		return (url + 7);
+	return (url);
+}
+
+static void
+slugify_consume_cp(char *out, size_t len, size_t *o, int *dash,
+    unsigned int cp)
+{
+	if (cp < 0x80) {
+		if (slugify_append_ascii(out, o, dash, (unsigned char)cp))
+			return;
+	} else if (slugify_append_translit(out, len, o, dash, cp)) {
+		return;
+	}
+
+	slugify_append_dash(out, len, o, dash);
+}
+
 int
 store_slugify_url(const char *url, char *out, size_t len)
 {
@@ -188,28 +212,12 @@ store_slugify_url(const char *url, char *out, size_t len)
 	if (url == NULL || len < 2)
 		return (-1);
 
-	p = url;
-	if (str_hasprefix(p, "https://"))
-		p += 8;
-	else if (str_hasprefix(p, "http://"))
-		p += 7;
-
+	p = slugify_strip_scheme(url);
 	o = 0;
 	dash = 0;
 
-	for (; *p != '\0' && o < len - 1; ) {
-		unsigned int	cp = utf8_decode(&p);
-
-		if (cp < 0x80) {
-			if (slugify_append_ascii(out, &o, &dash,
-			    (unsigned char)cp))
-				continue;
-		} else if (slugify_append_translit(out, len, &o, &dash, cp)) {
-			continue;
-		}
-
-		slugify_append_dash(out, len, &o, &dash);
-	}
+	for (; *p != '\0' && o < len - 1; )
+		slugify_consume_cp(out, len, &o, &dash, utf8_decode(&p));
 
 	while (o > 0 && out[o - 1] == '-')
 		o--;

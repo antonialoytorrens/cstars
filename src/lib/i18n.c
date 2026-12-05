@@ -275,6 +275,35 @@ i18n_negotiate(const char *accept_language)
 	return (NULL);
 }
 
+/* Returns 1 if buf[*i..] starts with "[[". */
+static int
+i18n_marker_opens(const struct wbuf *buf, size_t i)
+{
+	return (i + 1 < buf->offset &&
+	    buf->data[i] == '[' && buf->data[i + 1] == '[');
+}
+
+/*
+ * Scan from after "[[" for "]]". On success *end is the index of the first
+ * ']'; returns 1. Returns 0 if the marker is truncated.
+ */
+static int
+i18n_find_marker_end(const struct wbuf *buf, size_t start, size_t *end)
+{
+	size_t	j = start;
+
+	while (j + 1 < buf->offset &&
+	    !(buf->data[j] == ']' && buf->data[j + 1] == ']'))
+		j++;
+
+	if (j + 1 >= buf->offset || buf->data[j] != ']' ||
+	    buf->data[j + 1] != ']')
+		return (0);
+
+	*end = j;
+	return (1);
+}
+
 /* Returns 1 if a [[key]] was expanded into out and *i advanced past it. */
 static int
 i18n_try_expand_marker(struct wbuf *out, const struct wbuf *buf, size_t *i,
@@ -284,17 +313,10 @@ i18n_try_expand_marker(struct wbuf *out, const struct wbuf *buf, size_t *i,
 	char		key[I18N_KEY_MAX];
 	const char	*val;
 
-	if (*i + 1 >= buf->offset || buf->data[*i] != '[' ||
-	    buf->data[*i + 1] != '[')
+	if (!i18n_marker_opens(buf, *i))
 		return (0);
 
-	j = *i + 2;
-	while (j + 1 < buf->offset &&
-	    !(buf->data[j] == ']' && buf->data[j + 1] == ']'))
-		j++;
-
-	if (j + 1 >= buf->offset || buf->data[j] != ']' ||
-	    buf->data[j + 1] != ']')
+	if (!i18n_find_marker_end(buf, *i + 2, &j))
 		return (0);
 
 	keylen = j - (*i + 2);
