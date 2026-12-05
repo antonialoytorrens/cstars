@@ -75,6 +75,7 @@ fatal(const char *fmt, ...)
 	vfprintf(stderr, fmt, ap);
 	fprintf(stderr, "\n");
 	va_end(ap);
+	fflush(stderr);
 
 	exit(1);
 }
@@ -109,4 +110,5 @@ app_log(int level, const char *fmt, ...)
 	va_end(ap);
 
 	fprintf(stderr, "\n");
+	fflush(stderr);
 }

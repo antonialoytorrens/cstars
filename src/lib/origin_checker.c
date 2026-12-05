@@ -83,7 +83,12 @@ probe_one(const char *url, size_t idx, size_t total, time_t now,
 	rc = origin_probe(url, &result);
 	if (rc == -1) {
 		(*failed)++;
-		app_log(LOG_INFO, "[%zu/%zu] %s: failed", idx, total, url);
+		if (result.error[0] != '\0')
+			app_log(LOG_INFO, "[%zu/%zu] %s: failed: %s",
+			    idx, total, url, result.error);
+		else
+			app_log(LOG_INFO, "[%zu/%zu] %s: failed",
+			    idx, total, url);
 		return;
 	}
 
@@ -110,7 +115,7 @@ origin_checker_run(void)
 	time_t		now;
 
 	if (origin_probe_init() == -1) {
-		app_log(LOG_ERR, "curl_global_init failed");
+		app_log(LOG_ERR, "git_libgit2_init failed");
 		return (1);
 	}
 

@@ -17,4 +17,20 @@ time_t	check_backoff_interval(unsigned count);
 /* True if never checked (checked_at == 0) or now is past the interval. */
 int	check_backoff_due(time_t checked_at, unsigned count, time_t now);
 
+/*
+ * What to do after one Software Heritage response that is not a definitive
+ * archive answer. `attempt` is how many times this URL was already retried
+ * for HTTP 429 (0 on the first 429). `rate_reset` is a unix time, or 0.
+ */
+#define SWH_RATE_LIMIT_MAX_SLEEP_SEC	120
+#define SWH_RATE_LIMIT_MAX_RETRIES	3
+#define SWH_RATE_LIMIT_BASE_SLEEP_SEC	10
+
+#define SWH_LIMIT_STOP			(-1)	/* end the sweep */
+#define SWH_LIMIT_CONTINUE		0	/* next URL */
+#define SWH_LIMIT_RETRY			1	/* sleep, then same URL */
+
+int	swh_rate_limit_action(long http_status, long rate_reset, time_t now,
+	    int attempt, int *wait_sec);
+
 #endif /* !CSTARS_CHECK_BACKOFF_H */

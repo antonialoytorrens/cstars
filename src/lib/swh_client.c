@@ -4,10 +4,13 @@
 
 #include <curl/curl.h>
 
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
 
 #include "app.h"
 #include "helpers.h"
@@ -26,13 +29,66 @@ curl_discard(char *ptr, size_t size, size_t nmemb, void *userdata)
 	return (size * nmemb);
 }
 
+/* Header values arrive with optional whitespace and a trailing CRLF. */
+static int
+header_long(const char *s, long long lo, long long hi, long *out)
+{
+	char		*end;
+	long long	 v;
+
+	while (*s == ' ' || *s == '\t')
+		s++;
+
+	errno = 0;
+	v = strtoll(s, &end, 10);
+	if (end == s || errno == ERANGE || v < lo || v > hi || v > LONG_MAX)
+		return (-1);
+
+	while (*end == ' ' || *end == '\t' || *end == '\r' || *end == '\n')
+		end++;
+	if (*end != '\0')
+		return (-1);
+
+	*out = (long)v;
+	return (0);
+}
+
+static const char *
+header_value(const char *line, const char *name)
+{
+	size_t	n = strlen(name);
+
+	if (strncasecmp(line, name, n) != 0)
+		return (NULL);
+	return (line + n);
+}
+
+/* Retry-After in delta-seconds. Ignored when X-RateLimit-Reset is already set. */
+static void
+apply_retry_after(struct swh_result *out, long secs)
+{
+	time_t	now;
+
+	if (out->rate_reset != 0)
+		return;
+
+	now = time(NULL);
+	if (now <= 0)
+		return;
+	if ((long long)secs > (long long)LONG_MAX - (long long)now)
+		return;
+
+	out->rate_reset = (long)now + secs;
+}
+
 static size_t
 curl_header_cb(const char *buffer, size_t size, size_t nitems, void *userdata)
 {
 	struct swh_result	*out = userdata;
 	size_t			 len = size * nitems;
 	char			 line[256];
-	int			 err;
+	const char		*value;
+	long			 n;
 
 	if (len >= sizeof(line))
 		return (len);
@@ -40,16 +96,15 @@ curl_header_cb(const char *buffer, size_t size, size_t nitems, void *userdata)
 	memcpy(line, buffer, len);
 	line[len] = '\0';
 
-	if (!strncasecmp(line, "x-ratelimit-remaining:", 22)) {
-		out->rate_remaining = (long)str_tonum(line + 22, 10, 0,
-		    1000000, &err);
-		if (err != STR_OK)
-			out->rate_remaining = -1;
-	} else if (!strncasecmp(line, "x-ratelimit-reset:", 18)) {
-		out->rate_reset = (long)str_tonum(line + 18, 10, 0,
-		    4102444800LL, &err);
-		if (err != STR_OK)
-			out->rate_reset = 0;
+	if ((value = header_value(line, "x-ratelimit-remaining:")) != NULL) {
+		if (header_long(value, 0, 1000000LL, &n) == 0)
+			out->rate_remaining = n;
+	} else if ((value = header_value(line, "x-ratelimit-reset:")) != NULL) {
+		if (header_long(value, 0, 4102444800LL, &n) == 0)
+			out->rate_reset = n;
+	} else if ((value = header_value(line, "retry-after:")) != NULL) {
+		if (header_long(value, 0, 86400LL, &n) == 0)
+			apply_retry_after(out, n);
 	}
 
 	return (len);
@@ -88,16 +143,21 @@ swh_check_origin(const char *original_url, const char *bearer_token,
 	CURLcode		 rc;
 
 	out->status = SWH_STATUS_UNKNOWN;
+	out->http_status = 0;
 	out->rate_remaining = -1;
 	out->rate_reset = 0;
+	out->error[0] = '\0';
 
 	encoded = curl_easy_escape(swh_curl, original_url, 0);
-	if (encoded == NULL)
+	if (encoded == NULL) {
+		str_lcpy(out->error, "request setup failed", sizeof(out->error));
 		return (-1);
+	}
 
 	if (snprintf(url, sizeof(url), "%s/origin/%s/get/", SWH_API_BASE,
 	    encoded) >= (int)sizeof(url)) {
 		curl_free(encoded);
+		str_lcpy(out->error, "request setup failed", sizeof(out->error));
 		return (-1);
 	}
 	curl_free(encoded);
@@ -127,8 +187,12 @@ swh_check_origin(const char *original_url, const char *bearer_token,
 
 	curl_slist_free_all(headers);
 
-	if (rc != CURLE_OK)
+	if (rc != CURLE_OK) {
+		str_lcpy(out->error, curl_easy_strerror(rc), sizeof(out->error));
 		return (-1);
+	}
+
+	out->http_status = http_status;
 
 	if (http_status == 200) {
 		out->status = SWH_STATUS_ARCHIVED;
@@ -139,6 +203,15 @@ swh_check_origin(const char *original_url, const char *bearer_token,
 		out->status = SWH_STATUS_NOT_FOUND;
 		return (0);
 	}
+
+	if (http_status == 0)
+		str_lcpy(out->error, "empty response", sizeof(out->error));
+	else if (http_status == 429)
+		str_lcpy(out->error, "rate limited", sizeof(out->error));
+	else if (http_status >= 500)
+		str_lcpy(out->error, "server error", sizeof(out->error));
+	else
+		str_lcpy(out->error, "unexpected status", sizeof(out->error));
 
 	/* 429, 5xx, etc: no definitive answer, caller retries later. */
 	return (-1);
