@@ -38,9 +38,6 @@ scripts
 *.sqlite
 *.sqlite3
 
-# Compiled gettext catalogs
-*.mo
-
 # Debian packaging
 /debian/files
 /debian/*.substvars

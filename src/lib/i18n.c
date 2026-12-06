@@ -1,43 +1,32 @@
 /*
- * cstars - translations via GNU gettext.
- * Catalogs: locale/<lang>/LC_MESSAGES/cstars.mo (from po/).
+ * cstars - compiled translations from po/ properties files.
+ * Catalogs and locale list: src/includes/locales/catalogs.h (make locales).
  */
 
-#define _GNU_SOURCE
-
-#include <sys/types.h>
-
-#include <dirent.h>
-#include <errno.h>
-#include <libintl.h>
-#include <locale.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
-#include "app.h"
 #include "helpers.h"
 #include "i18n.h"
 #include "strutil.h"
 #include "wbuf.h"
 #include "xmalloc.h"
 
-#define I18N_DOMAIN		"cstars"
-#define I18N_LOCALES_MAX	8
 #define I18N_KEY_MAX		80
+#define I18N_LEN(a)		(sizeof(a) / sizeof((a)[0]))
 
-/* glibc: bump to invalidate gettext's cached LANGUAGE binding. */
-extern int _nl_msg_cat_cntr;
-
-struct i18n_locale {
-	char	code[8];
+struct i18n_pair {
+	const char	*key;
+	const char	*val;
 };
 
-static struct i18n_locale	locales[I18N_LOCALES_MAX];
-static size_t			locale_count;
-static const char		*locale_codes[I18N_LOCALES_MAX];
-static char			locale_dir[PATH_MAX_LEN];
+struct i18n_catalog {
+	const char		*code;
+	const struct i18n_pair	*pairs;
+	size_t			 n;
+};
+
+#include "locales/catalogs.h"
 
 static const struct {
 	const char	*code;
@@ -48,141 +37,47 @@ static const struct {
 	{ "ca", "Català" },
 };
 
-static int
-cmp_locale_code(const void *a, const void *b)
-{
-	const struct i18n_locale	*la = a, *lb = b;
-
-	return (strcmp(la->code, lb->code));
-}
-
-static struct i18n_locale *
-find_locale(const char *code)
+static const struct i18n_catalog *
+find_catalog(const char *code)
 {
 	size_t	i;
 
 	if (code == NULL)
 		return (NULL);
 
-	for (i = 0; i < locale_count; i++) {
-		if (!strcmp(locales[i].code, code))
-			return (&locales[i]);
+	for (i = 0; i < I18N_LEN(catalogs); i++) {
+		if (!strcmp(catalogs[i].code, code))
+			return (&catalogs[i]);
 	}
 	return (NULL);
 }
 
+static int
+cmp_pair_key(const void *ka, const void *kb)
+{
+	const char		*key = ka;
+	const struct i18n_pair	*pair = kb;
+
+	return (strcmp(key, pair->key));
+}
+
 static const char *
-lookup_gettext(const char *lang, const char *key)
+lookup_pair(const struct i18n_catalog *cat, const char *key)
 {
-	const char	*val;
+	const struct i18n_pair	*p;
 
-	if (setenv("LANGUAGE", lang, 1) != 0)
-		return (key);
-	++_nl_msg_cat_cntr;
-	val = dgettext(I18N_DOMAIN, key);
-	return (val);
-}
+	if (cat == NULL)
+		return (NULL);
 
-static void
-i18n_resolve_dir(const char *dir)
-{
-	char	resolved[PATH_MAX_LEN];
-
-	str_lcpy(locale_dir, dir, sizeof(locale_dir));
-	if (realpath(dir, resolved) != NULL)
-		str_lcpy(locale_dir, resolved, sizeof(locale_dir));
-}
-
-/*
- * LANGUAGE= is ignored while the process locale is C/POSIX.
- * Pick any installed non-C locale so catalog switching works;
- * the actual UI language is selected per call via LANGUAGE=.
- */
-static void
-i18n_setup_locale(void)
-{
-	static const char *candidates[] = {
-		"en_US.UTF-8", "en_US.utf8",
-		"C.UTF-8", "C.utf8",
-		"ca_ES.UTF-8", "ca_ES.utf8",
-		"es_ES.UTF-8", "es_ES.utf8",
-		NULL
-	};
-	size_t	ci;
-
-	for (ci = 0; candidates[ci] != NULL; ci++) {
-		if (!strncmp(candidates[ci], "C", 1))
-			continue;	/* LANGUAGE ignored for C */
-		if (setlocale(LC_ALL, candidates[ci]) != NULL)
-			break;
-	}
-	if (candidates[ci] == NULL)
-		setlocale(LC_ALL, "");
-
-	bindtextdomain(I18N_DOMAIN, locale_dir);
-	bind_textdomain_codeset(I18N_DOMAIN, "UTF-8");
-	textdomain(I18N_DOMAIN);
-}
-
-static int
-i18n_try_add_locale(const char *name)
-{
-	char	mo[PATH_MAX_LEN];
-
-	if (name[0] == '.')
-		return (0);
-	if (strlen(name) >= sizeof(locales[0].code))
-		return (0);
-
-	if (snprintf(mo, sizeof(mo), "%s/%s/LC_MESSAGES/%s.mo",
-	    locale_dir, name, I18N_DOMAIN) >= (int)sizeof(mo))
-		return (0);
-
-	if (access(mo, R_OK) != 0)
-		return (0);
-
-	if (locale_count == I18N_LOCALES_MAX) {
-		app_log(LOG_WARNING, "too many locales, skipping %s", name);
-		return (0);
-	}
-
-	str_lcpy(locales[locale_count].code, name, sizeof(locales[0].code));
-	locale_count++;
-	return (1);
-}
-
-static int
-i18n_scan_catalogs(void)
-{
-	DIR			*d;
-	const struct dirent	*dp;
-
-	if ((d = opendir(locale_dir)) == NULL) {
-		app_log(LOG_ERR, "cannot open locale directory %s: %s",
-		    locale_dir, strerror(errno));
-		return (-1);
-	}
-
-	while ((dp = readdir(d)) != NULL)
-		(void)i18n_try_add_locale(dp->d_name);
-	closedir(d);
-
-	qsort(locales, locale_count, sizeof(locales[0]), cmp_locale_code);
-
-	if (locale_count == 0) {
-		app_log(LOG_ERR, "no translation catalogs found");
-		return (-1);
-	}
-	return (0);
+	p = bsearch(key, cat->pairs, cat->n, sizeof(*cat->pairs),
+	    cmp_pair_key);
+	return (p != NULL ? p->val : NULL);
 }
 
 int
-i18n_load(const char *dir)
+i18n_load(void)
 {
-	locale_count = 0;
-	i18n_resolve_dir(dir);
-	i18n_setup_locale();
-	return (i18n_scan_catalogs());
+	return (0);
 }
 
 const char *
@@ -193,37 +88,29 @@ i18n_t(const char *lang, const char *key)
 	if (key == NULL || key[0] == '\0')
 		return ("");
 
-	if (lang != NULL && find_locale(lang) != NULL) {
-		val = lookup_gettext(lang, key);
-		if (val != key)
+	val = lookup_pair(find_catalog(lang), key);
+	if (val != NULL)
+		return (val);
+
+	if (lang == NULL || strcmp(lang, I18N_FALLBACK) != 0) {
+		val = lookup_pair(find_catalog(I18N_FALLBACK), key);
+		if (val != NULL)
 			return (val);
 	}
-	if (lang == NULL || strcmp(lang, "en") != 0) {
-		if (find_locale("en") != NULL) {
-			val = lookup_gettext("en", key);
-			if (val != key)
-				return (val);
-		}
-	}
-	return (key);
+	fatal("missing translation: %s", key);
 }
 
 int
 i18n_supported(const char *lang)
 {
-	return (find_locale(lang) != NULL);
+	return (find_catalog(lang) != NULL);
 }
 
 const char *const *
 i18n_locales(size_t *count)
 {
-	size_t	i;
-
-	for (i = 0; i < locale_count; i++)
-		locale_codes[i] = locales[i].code;
-
 	if (count != NULL)
-		*count = locale_count;
+		*count = I18N_LEN(locale_codes);
 
 	return (locale_codes);
 }
@@ -233,7 +120,7 @@ i18n_native_name(const char *code)
 {
 	size_t	i;
 
-	for (i = 0; i < sizeof(native_names) / sizeof(native_names[0]); i++) {
+	for (i = 0; i < I18N_LEN(native_names); i++) {
 		if (!strcmp(native_names[i].code, code))
 			return (native_names[i].name);
 	}
@@ -320,8 +207,12 @@ i18n_try_expand_marker(struct wbuf *out, const struct wbuf *buf, size_t *i,
 		return (0);
 
 	keylen = j - (*i + 2);
-	if (keylen >= sizeof(key))
-		keylen = sizeof(key) - 1;
+	if (keylen >= sizeof(key)) {
+		/* Too long to be a catalog key; copy the marker through. */
+		wbuf_append(out, buf->data + *i, (j + 2) - *i);
+		*i = j + 2;
+		return (1);
+	}
 	memcpy(key, buf->data + *i + 2, keylen);
 	key[keylen] = '\0';
 

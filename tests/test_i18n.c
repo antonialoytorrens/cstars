@@ -1,48 +1,66 @@
-/* Tests for gettext-backed i18n */
+/* Tests for compiled i18n catalogs */
 
-#include <string.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "unity.h"
 #include "i18n.h"
 #include "wbuf.h"
-#include "xmalloc.h"
 
-void setUp(void) {}
+void setUp(void)
+{
+	TEST_ASSERT_EQUAL_INT(0, i18n_load());
+}
+
 void tearDown(void) {}
 
 static void
 test_load_and_translate(void)
 {
-	TEST_ASSERT_EQUAL_INT(0, i18n_load("locale"));
 	TEST_ASSERT_TRUE(i18n_supported("en"));
+	TEST_ASSERT_TRUE(i18n_supported("ca"));
+	TEST_ASSERT_TRUE(i18n_supported("es"));
 	TEST_ASSERT_EQUAL_STRING("Log in", i18n_t("en", "login.title"));
-	if (i18n_supported("ca"))
-		TEST_ASSERT_TRUE(strcmp(i18n_t("ca", "login.title"),
-		    "login.title") != 0);
+	TEST_ASSERT_EQUAL_STRING("Inicia la sessió",
+	    i18n_t("ca", "login.title"));
+	TEST_ASSERT_EQUAL_STRING("Iniciar sesión",
+	    i18n_t("es", "login.title"));
 }
 
 static void
 test_i18n_t_fallbacks(void)
 {
-	TEST_ASSERT_EQUAL_INT(0, i18n_load("locale"));
 	TEST_ASSERT_EQUAL_STRING("", i18n_t("en", NULL));
 	TEST_ASSERT_EQUAL_STRING("", i18n_t("en", ""));
-	TEST_ASSERT_EQUAL_STRING("missing.key", i18n_t("en", "missing.key"));
 	TEST_ASSERT_EQUAL_STRING("Log in", i18n_t(NULL, "login.title"));
 	TEST_ASSERT_EQUAL_STRING("Log in", i18n_t("zz", "login.title"));
 }
 
 static void
+test_i18n_c_locale(void)
+{
+	TEST_ASSERT_EQUAL_INT(0, setenv("LC_ALL", "C", 1));
+	TEST_ASSERT_EQUAL_INT(0, setenv("LANG", "C", 1));
+	TEST_ASSERT_EQUAL_INT(0, setenv("LANGUAGE", "C", 1));
+	TEST_ASSERT_EQUAL_INT(0, i18n_load());
+	TEST_ASSERT_EQUAL_STRING("Log in", i18n_t("en", "login.title"));
+	TEST_ASSERT_EQUAL_STRING("Log in", i18n_t("zz", "login.title"));
+	TEST_ASSERT_EQUAL_STRING("Inicia la sessió",
+	    i18n_t("ca", "login.title"));
+}
+
+static void
 test_locales_and_native_names(void)
 {
-	size_t		 n = 0;
-	const char *const *codes;
+	size_t			 n = 0;
+	const char *const	*codes;
 
-	TEST_ASSERT_EQUAL_INT(0, i18n_load("locale"));
 	codes = i18n_locales(&n);
-	TEST_ASSERT_TRUE(n >= 1);
+	TEST_ASSERT_EQUAL_size_t(3, n);
 	TEST_ASSERT_NOT_NULL(codes);
+	TEST_ASSERT_EQUAL_STRING("ca", codes[0]);
+	TEST_ASSERT_EQUAL_STRING("en", codes[1]);
+	TEST_ASSERT_EQUAL_STRING("es", codes[2]);
 	TEST_ASSERT_TRUE(i18n_supported(codes[0]));
 	TEST_ASSERT_EQUAL_STRING("English", i18n_native_name("en"));
 	TEST_ASSERT_EQUAL_STRING("xx", i18n_native_name("xx"));
@@ -51,14 +69,12 @@ test_locales_and_native_names(void)
 static void
 test_negotiate(void)
 {
-	TEST_ASSERT_EQUAL_INT(0, i18n_load("locale"));
 	TEST_ASSERT_NULL(i18n_negotiate(NULL));
 	TEST_ASSERT_NULL(i18n_negotiate(""));
 	TEST_ASSERT_EQUAL_STRING("en", i18n_negotiate("en-US,en;q=0.9"));
 	TEST_ASSERT_EQUAL_STRING("en", i18n_negotiate("  en;q=0.8"));
-	if (i18n_supported("ca"))
-		TEST_ASSERT_EQUAL_STRING("ca",
-		    i18n_negotiate("ca-ES,ca;q=0.9,en;q=0.8"));
+	TEST_ASSERT_EQUAL_STRING("ca",
+	    i18n_negotiate("ca-ES,ca;q=0.9,en;q=0.8"));
 	TEST_ASSERT_NULL(i18n_negotiate("xx-YY,zz;q=0.1"));
 }
 
@@ -67,7 +83,6 @@ test_translate_markers(void)
 {
 	struct wbuf b;
 
-	TEST_ASSERT_EQUAL_INT(0, i18n_load("locale"));
 	wbuf_init(&b, 64);
 	buf_lit(&b, "Hello [[login.title]]!");
 	i18n_translate(&b, "en");
@@ -91,7 +106,7 @@ test_translate_markers(void)
 	TEST_ASSERT_EQUAL_STRING("Log in", wbuf_stringify(&b, NULL));
 	wbuf_cleanup(&b);
 
-	/* Truncate oversized keys inside [[...]]. */
+	/* Oversized keys are copied through, not looked up. */
 	wbuf_init(&b, 256);
 	buf_lit(&b, "[[");
 	{
@@ -104,6 +119,7 @@ test_translate_markers(void)
 	buf_lit(&b, "]]");
 	i18n_translate(&b, "en");
 	TEST_ASSERT_TRUE(b.offset > 0);
+	TEST_ASSERT_EQUAL_MEMORY("[[", b.data, 2);
 	wbuf_cleanup(&b);
 }
 
@@ -113,6 +129,7 @@ main(void)
 	UNITY_BEGIN();
 	RUN_TEST(test_load_and_translate);
 	RUN_TEST(test_i18n_t_fallbacks);
+	RUN_TEST(test_i18n_c_locale);
 	RUN_TEST(test_locales_and_native_names);
 	RUN_TEST(test_negotiate);
 	RUN_TEST(test_translate_markers);

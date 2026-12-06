@@ -1,7 +1,9 @@
 /*
- * cstars - gettext translation catalogs.
- * Built .mo files under locale/<lang>/LC_MESSAGES/cstars.mo
- * (from po/ catalogs). Same load-once-at-startup model as templates.
+ * cstars - compiled translation catalogs.
+ *
+ * Strings live in src/includes/locales, generated from po/ properties files.
+ * No gettext and no system locales: every language is in the binary.
+ * Unknown langs fall back to English; a key missing from English is fatal.
  */
 
 #ifndef CSTARS_I18N_H
@@ -11,22 +13,25 @@
 
 #include "wbuf.h"
 
-/** i18n_load. */
-int		 i18n_load(const char *dir);
+/** Registers compiled catalogs. Always returns 0. */
+int		 i18n_load(void);
 
-/** Falls back to "en", then to the bare key, so a missing translation is
- * visibly broken rather than silently blank. */
-/** i18n_t. */
+/**
+ * Looks up @p key in @p lang, then English. NULL or empty @p key returns "".
+ * A key missing from English aborts.
+ */
 const char	*i18n_t(const char *lang, const char *key);
-/** i18n_supported. */
+
+/** 1 if @p lang is a compiled catalog code. */
 int		 i18n_supported(const char *lang);
 
-/** Sorted list of loaded locale codes, for building the <select>. */
+/** Sorted list of compiled locale codes, for building the <select>. */
 const char	*const *i18n_locales(size_t *count);
-/** i18n_native_name. */
+
+/** Native display name for @p code, or @p code itself if unknown. */
 const char	*i18n_native_name(const char *code);
 
-/** First Accept-Language subtag that matches a loaded locale, else NULL. */
+/** First Accept-Language subtag that matches a compiled locale, else NULL. */
 const char	*i18n_negotiate(const char *accept_language);
 
 /** Rewrites every [[key]] marker in buf with i18n_t(lang, key), HTML-escaped. */

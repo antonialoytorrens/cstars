@@ -44,8 +44,9 @@ availability and repository origin availability.
 
 ## i18n
 
-GNU gettext. UI strings in `po/*.po`; compile with `make locales`.
-English is the default; other locales load from `locale/*/LC_MESSAGES/`.
+UI strings in `po/*.properties`. `make locales` regenerates
+`src/includes/locales/*.h`, which are compiled into the binary.
+English is the fallback; no system locales or gettext required.
 
 ### Built With
 
@@ -53,7 +54,6 @@ English is the default; other locales load from `locale/*/LC_MESSAGES/`.
 *   [SQLite](https://www.sqlite.org/) - primary storage
 *   [libcurl](https://curl.se/libcurl/) - Software Heritage API HTTP requests
 *   [argon2](https://github.com/P-H-C/phc-winner-argon2) - password hashing
-*   [gettext](https://www.gnu.org/software/gettext/) - translations
 *   [Unity](https://github.com/ThrowTheSwitch/Unity) - unit tests
 
 ## License

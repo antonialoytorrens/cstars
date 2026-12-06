@@ -4,6 +4,8 @@ APP             := cstars
 DEBUG           ?= 0
 COVERAGE        ?= 0
 NO_DOTENV       ?=
+I18N_LANGS      := ca en es
+I18N_FALLBACK   := en
 BUILD           := .objs
 PROF_DIR        := $(BUILD)/prof
 REPORT_DIR      ?= report
@@ -45,6 +47,7 @@ endif
 CFLAGS  += -std=c99 -D_POSIX_C_SOURCE=200809L
 CFLAGS  += $(OPTFLAGS) -Wall -Wextra -Wconversion -MMD -MP
 CFLAGS  += -Isrc/includes -Ivendor/optparse $(PKG_CFLAGS)
+CFLAGS  += -DI18N_FALLBACK='"$(I18N_FALLBACK)"'
 
 ifeq ($(NO_DOTENV),true)
 CFLAGS  += -DCSTARS_NO_DOTENV
@@ -85,13 +88,35 @@ initdb: $(APP)
 clean:
 	rm -rf $(BUILD) $(APP)
 
-# Compile gettext catalogs (requires gettext msgfmt).
 locales:
-	@for lang in en ca es; do \
-		mkdir -p locale/$$lang/LC_MESSAGES; \
-		msgfmt -o locale/$$lang/LC_MESSAGES/cstars.mo po/$$lang.po; \
+	@for lang in $(I18N_LANGS); do \
+		{ echo '/* Generated. Do not edit. */'; \
+		  LC_ALL=C awk '/^#/||NF==0{next} {e=index($$0,"="); \
+		    k=substr($$0,1,e-1); v=substr($$0,e+1); \
+		    gsub(/\\/,"\\\\",v); gsub(/"/,"\\\"",v); \
+		    print "{ \"" k "\", \"" v "\" },"}' po/$$lang.properties | LC_ALL=C sort; \
+		} > src/includes/locales/$$lang.h; \
 	done
-	@echo "locales: compiled en ca es"
+	@{ echo '/* Generated. Do not edit. */'; \
+	  for lang in $(I18N_LANGS); do \
+	    echo "/** catalog_$$lang. */"; \
+	    echo "static const struct i18n_pair catalog_$$lang[] = {"; \
+	    echo "#include \"locales/$$lang.h\""; \
+	    echo "};"; \
+	  done; \
+	  echo "/** catalogs. */"; \
+	  echo "static const struct i18n_catalog catalogs[] = {"; \
+	  for lang in $(I18N_LANGS); do \
+	    echo "	{ \"$$lang\", catalog_$$lang, I18N_LEN(catalog_$$lang) },"; \
+	  done; \
+	  echo "};"; \
+	  echo "/** locale_codes. */"; \
+	  echo "static const char *const locale_codes[] = {"; \
+	  for lang in $(I18N_LANGS); do \
+	    echo "	\"$$lang\","; \
+	  done; \
+	  echo "};"; \
+	} > src/includes/locales/catalogs.h
 
 help:
 	@echo "build             compile ./$(APP) (DEBUG=1 for a debug build)"
@@ -102,7 +127,7 @@ help:
 	@echo "export            write public/cstars.md + cstars.sql (or \$$EXPORT_DIR)"
 	@echo "import-sql        restore content from public/cstars.sql (or \$$IMPORT_SQL)"
 	@echo "initdb            create empty DB if missing (or \$$CSTARS_DATABASE); refuses if exists"
-	@echo "locales           compile po/*.po into locale/*/LC_MESSAGES/*.mo"
+	@echo "locales           regenerate src/includes/locales/*.h"
 	@echo "test              build and run Unity unit tests"
 	@echo "coverage          clang coverage → $(REPORT_DIR)/coverage.xml (Cobertura)"
 	@echo "clean             remove objects and binaries"
@@ -190,9 +215,9 @@ $(BUILD)/tests/test_admin_model: tests/test_admin_model.c $(UNITY_SRC) \
 	@mkdir -p $(@D)
 	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^ $(DB_LIBS)
 
-$(BUILD)/tests/test_i18n_gettext: tests/test_i18n_gettext.c $(UNITY_SRC) \
+$(BUILD)/tests/test_i18n: tests/test_i18n.c $(UNITY_SRC) \
     src/lib/i18n.c src/lib/strutil.c src/lib/wbuf.c src/lib/xmalloc.c \
-    src/lib/helpers.c src/lib/store.c src/lib/translit.c
+    src/lib/helpers.c
 	@mkdir -p $(@D)
 	$(CC) $(TEST_CFLAGS) $(TEST_LDFLAGS) -o $@ $^
 
@@ -255,7 +280,7 @@ TEST_BINS := \
     $(BUILD)/tests/test_admin_model \
     $(BUILD)/tests/test_swh_cache_model \
     $(BUILD)/tests/test_origin_cache_model \
-    $(BUILD)/tests/test_i18n_gettext \
+    $(BUILD)/tests/test_i18n \
     $(BUILD)/tests/test_readme_sql \
     $(BUILD)/tests/test_envfile \
     $(BUILD)/tests/test_url_set \

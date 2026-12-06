@@ -5,7 +5,6 @@ Maintainer: Your Name <you@example.com>
 Build-Depends: debhelper-compat (= 13),
                dh-sequence-installsysusers,
                pkgconf,
-               gettext,
                libecewo-dev,
                libecewo-cookie-dev,
                libecewo-session-dev,

@@ -416,8 +416,8 @@ serve_create_app(void)
 	if (templates_load(app, app_cfg.views_dir) == -1)
 		fatal("could not load templates from %s", app_cfg.views_dir);
 
-	if (i18n_load(LOCALE_DIR) == -1)
-		fatal("could not load translations from %s", LOCALE_DIR);
+	if (i18n_load() == -1)
+		fatal("could not load translations");
 
 	if (install_helmet(app) != 0)
 		fatal("ecewo_helmet_install failed");

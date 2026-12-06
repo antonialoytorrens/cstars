@@ -23,7 +23,6 @@
 
 #define VIEWS_DIR		"src/templates"
 #define PUBLIC_DIR		"public"
-#define LOCALE_DIR		"locale"
 
 #define EXPORT_MD_NAME		"cstars.md"
 #define EXPORT_SQL_NAME		"cstars.sql"
