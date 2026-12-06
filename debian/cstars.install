@@ -1,5 +1,5 @@
 cstars opt/cstars/
 src/templates/* opt/cstars/src/templates/
 public/* opt/cstars/public/
-crontab opt/cstars/
+cronjobs opt/cstars/
 debian/cstars.conf etc/cstars/
