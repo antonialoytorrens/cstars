@@ -13,7 +13,7 @@
 #include <time.h>
 
 #define APP_NAME		"cstars"
-#define APP_VERSION		"0.1.0"
+#define APP_VERSION		"0.1.1"
 
 /* ---------------------------------------------------------- data layout */
 

@@ -1,4 +1,4 @@
-cstars (0.1.0-4) unstable; urgency=medium
+cstars (0.1.1-1) unstable; urgency=medium
 
   * Ship systemd unit for cstars --serve.
   * Parse CSTARS_PUBLIC_EXPORT as 0 or 1.
