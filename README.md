@@ -47,9 +47,8 @@ availability and repository origin availability.
 
 ## i18n
 
-UI strings in `po/*.properties`. `make locales` regenerates
-`src/includes/locales/*.h`, which are compiled into the binary.
-English is the fallback; no system locales or gettext required.
+Translations are supported: UI strings are in `po/*.properties`, with English
+as the base source.
 
 ### Built With
 
