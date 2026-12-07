@@ -28,12 +28,38 @@ the following:
 ./cstars
 ```
 
-Environment is read from process env, then local `.env`, then
-`/etc/cstars/cstars.conf`. In production, I encourage disabling relative path
-`.env` reading by setting `NO_DOTENV=1` in compilation stage.
+## Building
 
-`CSTARS_PUBLIC_EXPORT` (default `true`) serves GET `/cstars.md` and
-GET `/cstars.sql` without login. Set it to `false` to require a session.
+Install the required dependencies (e.g. on Debian/Ubuntu):
+
+```sh
+sudo apt update
+sudo apt install build-essential pkgconf \
+  libecewo-dev libecewo-cookie-dev libecewo-session-dev \
+  libecewo-helmet-dev libecewo-static-dev \
+  libsqlite3-dev libcurl4-openssl-dev libargon2-dev libgit2-dev
+```
+
+Compile the project:
+
+```sh
+make
+```
+
+For production builds, disable local `.env` loading at compile time.
+By default, configuration loads in order from process environment
+variables, a local `.env` file, and `/etc/cstars/cstars.conf`:
+
+```sh
+make NO_DOTENV=1
+```
+
+You can also disable your list from the public eye with the following
+(and require authentication to view it):
+
+```sh
+make CSTARS_PUBLIC_EXPORT=false
+```
 
 ## Data
 
