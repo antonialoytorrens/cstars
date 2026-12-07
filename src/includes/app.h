@@ -163,7 +163,7 @@ struct app_config {
 
 	/**
 	 * Non-zero if GET /cstars.md and GET /cstars.sql skip login
-	 * (CSTARS_PUBLIC_EXPORT, default: true).
+	 * (CSTARS_PUBLIC_EXPORT, default: 1).
 	 */
 	int		public_export;
 

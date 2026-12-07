@@ -137,88 +137,6 @@ static void test_tonum_null(void)
 	TEST_ASSERT_NOT_EQUAL(STR_OK, err);
 }
 
-/* str_tobool */
-
-static void test_tobool_true(void)
-{
-	int err;
-	int v = str_tobool("true", &err);
-	TEST_ASSERT_EQUAL_INT(STR_OK, err);
-	TEST_ASSERT_EQUAL_INT(1, v);
-}
-
-static void test_tobool_TRUE(void)
-{
-	int err;
-	int v = str_tobool("TRUE", &err);
-	TEST_ASSERT_EQUAL_INT(STR_OK, err);
-	TEST_ASSERT_EQUAL_INT(1, v);
-}
-
-static void test_tobool_yes(void)
-{
-	int err;
-	int v = str_tobool("yes", &err);
-	TEST_ASSERT_EQUAL_INT(STR_OK, err);
-	TEST_ASSERT_EQUAL_INT(1, v);
-}
-
-static void test_tobool_one(void)
-{
-	int err;
-	int v = str_tobool("1", &err);
-	TEST_ASSERT_EQUAL_INT(STR_OK, err);
-	TEST_ASSERT_EQUAL_INT(1, v);
-}
-
-static void test_tobool_false(void)
-{
-	int err;
-	int v = str_tobool("false", &err);
-	TEST_ASSERT_EQUAL_INT(STR_OK, err);
-	TEST_ASSERT_EQUAL_INT(0, v);
-}
-
-static void test_tobool_no(void)
-{
-	int err;
-	int v = str_tobool("no", &err);
-	TEST_ASSERT_EQUAL_INT(STR_OK, err);
-	TEST_ASSERT_EQUAL_INT(0, v);
-}
-
-static void test_tobool_zero(void)
-{
-	int err;
-	int v = str_tobool("0", &err);
-	TEST_ASSERT_EQUAL_INT(STR_OK, err);
-	TEST_ASSERT_EQUAL_INT(0, v);
-}
-
-static void test_tobool_empty(void)
-{
-	int err;
-	int v = str_tobool("", &err);
-	TEST_ASSERT_NOT_EQUAL(STR_OK, err);
-	TEST_ASSERT_EQUAL_INT(0, v);
-}
-
-static void test_tobool_null(void)
-{
-	int err;
-	int v = str_tobool(NULL, &err);
-	TEST_ASSERT_NOT_EQUAL(STR_OK, err);
-	TEST_ASSERT_EQUAL_INT(0, v);
-}
-
-static void test_tobool_unknown(void)
-{
-	int err;
-	int v = str_tobool("maybe", &err);
-	TEST_ASSERT_NOT_EQUAL(STR_OK, err);
-	TEST_ASSERT_EQUAL_INT(0, v);
-}
-
 /* str_hex */
 
 static void test_hex_known_input(void)
@@ -352,17 +270,6 @@ int main(void)
 	RUN_TEST(test_tonum_non_numeric);
 	RUN_TEST(test_tonum_empty_string);
 	RUN_TEST(test_tonum_null);
-
-	RUN_TEST(test_tobool_true);
-	RUN_TEST(test_tobool_TRUE);
-	RUN_TEST(test_tobool_yes);
-	RUN_TEST(test_tobool_one);
-	RUN_TEST(test_tobool_false);
-	RUN_TEST(test_tobool_no);
-	RUN_TEST(test_tobool_zero);
-	RUN_TEST(test_tobool_empty);
-	RUN_TEST(test_tobool_null);
-	RUN_TEST(test_tobool_unknown);
 
 	RUN_TEST(test_hex_known_input);
 	RUN_TEST(test_hex_all_zeros);

@@ -57,14 +57,24 @@ make NO_DOTENV=1
 You can also disable your list from the public eye with the following
 (and require authentication to view it):
 
-```sh
-make CSTARS_PUBLIC_EXPORT=false
 ```
+CSTARS_PUBLIC_EXPORT=0
+```
+
+Set it in `.env` or `/etc/cstars/cstars.conf` (`1` is the default).
 
 ## Data
 
 - `data/cstars.db`: SQLite primary store (users, categories, sources, swh_cache).
 - `public/cstars.md`, `public/cstars.sql`: export/backup (SQL has no sensitive data).
+
+## systemd
+
+The Debian package ships `cstars.service`. After install:
+
+```sh
+systemctl enable --now cstars
+```
 
 ## Cron
 

@@ -28,8 +28,9 @@ Description: personal curated "awesome list" checked against Software Heritage
  upstream projects. Entries are SQLite (schema aligned with stars),
  written in C on top of the ecewo web framework.
  .
- Create the admin with `cstars --create-admin`. The same
- binary runs Software Heritage sweeps via `--swh-check` (see cron).
+ Create the admin with `cstars --create-admin`. The packaged
+ systemd service starts `cstars --serve`. The same binary
+ runs Software Heritage sweeps via `--swh-check` (see cron).
  .
  Listens on 127.0.0.1:48889 by default; put a reverse proxy such as nginx
  in front for TLS and public exposure.

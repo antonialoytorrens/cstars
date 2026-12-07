@@ -59,7 +59,7 @@ cfg_load_public_export(void)
 	if ((env = getenv("CSTARS_PUBLIC_EXPORT")) == NULL)
 		return;
 
-	flag = str_tobool(env, &err);
+	flag = (int)str_tonum(env, 10, 0, 1, &err);
 	if (err == STR_OK)
 		app_cfg.public_export = flag;
 }

@@ -1,0 +1,15 @@
+[Unit]
+Description=cstars
+After=network.target
+
+[Service]
+Type=simple
+User=cstars
+Group=cstars
+WorkingDirectory=/opt/cstars
+EnvironmentFile=-/etc/cstars/cstars.conf
+ExecStart=/opt/cstars/cstars --serve
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

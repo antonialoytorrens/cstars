@@ -28,14 +28,6 @@ int	str_split(char *, const char *, char **, size_t);
 /** strtoll with range checking. *err is STR_OK or STR_ERROR. */
 long long str_tonum(const char *, int, long long, long long, int *);
 
-/**
- * Parse a boolean env-style string. Accepts true/yes/1 and false/no/0
- * (case-insensitive). *err is STR_OK or STR_ERROR.
- * @return 1 for true, 0 for false or on error.
- */
-/** str_tobool. */
-int	str_tobool(const char *, int *);
-
 /** Hex-encodes len bytes into out, which must hold (len * 2) + 1 bytes. */
 void	str_hex(const unsigned char *, size_t, char *, size_t);
 
