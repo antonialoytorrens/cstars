@@ -32,6 +32,9 @@ Environment is read from process env, then local `.env`, then
 `/etc/cstars/cstars.conf`. In production, I encourage disabling relative path
 `.env` reading by setting `NO_DOTENV=1` in compilation stage.
 
+`CSTARS_PUBLIC_EXPORT` (default `true`) serves GET `/cstars.md` and
+GET `/cstars.sql` without login. Set it to `false` to require a session.
+
 ## Data
 
 - `data/cstars.db`: SQLite primary store (users, categories, sources, swh_cache).

@@ -74,6 +74,29 @@ str_tonum(const char *s, int base, long long lo, long long hi, int *err)
 	return (v);
 }
 
+int
+str_tobool(const char *s, int *err)
+{
+	*err = STR_ERROR;
+
+	if (s == NULL || *s == '\0')
+		return (0);
+
+	if (!strcasecmp(s, "true") || !strcasecmp(s, "yes") ||
+	    !strcmp(s, "1")) {
+		*err = STR_OK;
+		return (1);
+	}
+
+	if (!strcasecmp(s, "false") || !strcasecmp(s, "no") ||
+	    !strcmp(s, "0")) {
+		*err = STR_OK;
+		return (0);
+	}
+
+	return (0);
+}
+
 void
 str_hex(const unsigned char *in, size_t len, char *out, size_t outlen)
 {

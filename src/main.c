@@ -37,15 +37,51 @@ struct app_config	app_cfg = {
 	.views_dir = VIEWS_DIR,
 	.public_dir = PUBLIC_DIR,
 	.export_dir = PUBLIC_DIR,
+	.public_export = 1,
 	.database = DEFAULT_DATABASE,
 };
 
 static void
-load_config(void)
+cfg_copy_env(const char *name, char *dst, size_t dstsize)
+{
+	const char	*env;
+
+	if ((env = getenv(name)) != NULL)
+		str_lcpy(dst, env, dstsize);
+}
+
+static void
+cfg_load_public_export(void)
+{
+	const char	*env;
+	int		 err, flag;
+
+	if ((env = getenv("CSTARS_PUBLIC_EXPORT")) == NULL)
+		return;
+
+	flag = str_tobool(env, &err);
+	if (err == STR_OK)
+		app_cfg.public_export = flag;
+}
+
+static void
+cfg_load_port(void)
 {
 	const char	*env;
 	int		 err;
+	long		 port;
 
+	if ((env = getenv("CSTARS_PORT")) == NULL)
+		return;
+
+	port = (long)str_tonum(env, 10, 1, 65535, &err);
+	if (err == STR_OK)
+		app_cfg.port = (unsigned short)port;
+}
+
+static void
+load_config(void)
+{
 	/* Local .env (relative to cwd) wins; the system-wide file fills in
 	 * anything it doesn't set. Both are optional -- real env vars beat
 	 * either. NO_DOTENV=true compiles the cwd file out. */
@@ -54,28 +90,15 @@ load_config(void)
 #endif
 	load_env_file(SYSTEM_CONFIG_FILE);
 
-	if ((env = getenv("SWH_API_TOKEN")) != NULL)
-		str_lcpy(app_cfg.swh_token, env, sizeof(app_cfg.swh_token));
-
-	if ((env = getenv("EXPORT_DIR")) != NULL)
-		str_lcpy(app_cfg.export_dir, env, sizeof(app_cfg.export_dir));
-
-	if ((env = getenv("CSTARS_DATABASE")) != NULL)
-		str_lcpy(app_cfg.database, env, sizeof(app_cfg.database));
-
-	if ((env = getenv("CSTARS_BIND")) != NULL)
-		str_lcpy(app_cfg.bind, env, sizeof(app_cfg.bind));
-	else if ((env = getenv("CSTARS_BIND")) != NULL)
-		str_lcpy(app_cfg.bind, env, sizeof(app_cfg.bind));
-
-	if ((env = getenv("CSTARS_PORT")) != NULL ||
-	    (env = getenv("CSTARS_PORT")) != NULL) {
-		long	port;
-
-		port = (long)str_tonum(env, 10, 1, 65535, &err);
-		if (err == STR_OK)
-			app_cfg.port = (unsigned short)port;
-	}
+	cfg_copy_env("SWH_API_TOKEN", app_cfg.swh_token,
+	    sizeof(app_cfg.swh_token));
+	cfg_copy_env("EXPORT_DIR", app_cfg.export_dir,
+	    sizeof(app_cfg.export_dir));
+	cfg_load_public_export();
+	cfg_copy_env("CSTARS_DATABASE", app_cfg.database,
+	    sizeof(app_cfg.database));
+	cfg_copy_env("CSTARS_BIND", app_cfg.bind, sizeof(app_cfg.bind));
+	cfg_load_port();
 }
 
 static void

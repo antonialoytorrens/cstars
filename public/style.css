@@ -219,7 +219,6 @@ form.inline {
 	margin: 0;
 }
 
-body.guest .tabs,
 body.guest .nav-right {
 	display: none;
 }

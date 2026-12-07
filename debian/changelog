@@ -1,3 +1,10 @@
+cstars (0.1.0-3) unstable; urgency=medium
+
+  * Serve GET /cstars.md and /cstars.sql without login by default
+    (CSTARS_PUBLIC_EXPORT).
+
+ -- Antoni Aloy Torrens <aaloytorrens@gmail.com>  Mon, 07 Dec 2026 01:48:00 +0100
+
 cstars (0.1.0-2) unstable; urgency=medium
 
   * Enable UNITY_SUPPORT_64 so INT64 asserts work on 32-bit builds.

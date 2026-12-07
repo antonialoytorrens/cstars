@@ -161,6 +161,12 @@ struct app_config {
 	/** Export directory for cstars.md + cstars.sql (default: public). */
 	char		export_dir[PATH_MAX_LEN];
 
+	/**
+	 * Non-zero if GET /cstars.md and GET /cstars.sql skip login
+	 * (CSTARS_PUBLIC_EXPORT, default: true).
+	 */
+	int		public_export;
+
 	/** SQLite database path (default: data/cstars.db). */
 	char		database[PATH_MAX_LEN];
 };

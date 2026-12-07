@@ -5,6 +5,7 @@
 
 #include "ecewo.h"
 
+#include "app.h"
 #include "controllers.h"
 #include "middleware.h"
 #include "readme.h"
@@ -14,7 +15,7 @@ route_readme(ecewo_request_t *req, ecewo_response_t *res)
 {
 	char	*md;
 
-	if (!require_auth(req, res))
+	if (!app_cfg.public_export && !require_auth(req, res))
 		return;
 
 	md = readme_render();
@@ -28,7 +29,7 @@ route_readme_sql(ecewo_request_t *req, ecewo_response_t *res)
 {
 	char	*sql;
 
-	if (!require_auth(req, res))
+	if (!app_cfg.public_export && !require_auth(req, res))
 		return;
 
 	sql = readme_render_sql();

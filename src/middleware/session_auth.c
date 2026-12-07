@@ -2,8 +2,9 @@
  * cstars - session middleware, backed by ecewo-session.
  * Global middleware: ecewo_use() runs it for every request, resolving the
  * session once; handlers read the result out of the request context. Login
- * is compulsory everywhere in this app -- there is no public mode and no
- * /register route.
+ * is the default for every mutating and admin route; there is no /register
+ * route. GET /cstars.md and GET /cstars.sql may skip login when
+ * CSTARS_PUBLIC_EXPORT is on (the default).
  *
  * Sessions are in-memory (a restart logs the owner out) -- acceptable for a
  * single-user personal tool, and simpler than a hand-rolled sessions file.

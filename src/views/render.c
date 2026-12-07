@@ -26,7 +26,7 @@ static void	view_apply_raw(struct view *);
 static void	build_lang_options(struct wbuf *, const char *);
 static void	build_lang_buttons(struct wbuf *, const char *);
 static void	build_current_path(struct wbuf *, const ecewo_request_t *);
-static void	build_nav(struct wbuf *, const ecewo_request_t *);
+static void	build_nav(struct wbuf *, const ecewo_request_t *, int);
 
 struct view *
 view_new(const char *template)
@@ -227,7 +227,7 @@ nav_active_href(const char *path)
 }
 
 static void
-build_nav(struct wbuf *out, const ecewo_request_t *req)
+build_nav(struct wbuf *out, const ecewo_request_t *req, int authed)
 {
 	static const struct { const char *href, *key; } items[] = {
 		{ "/sources",      "nav.sources" },
@@ -240,7 +240,16 @@ build_nav(struct wbuf *out, const ecewo_request_t *req)
 	size_t		 i;
 
 	for (i = 0; i < sizeof(items) / sizeof(items[0]); i++) {
-		int	is_active = active != NULL &&
+		int	is_active;
+		int	public_item;
+
+		public_item = !strcmp(items[i].href, "/cstars.md") ||
+		    !strcmp(items[i].href, "/cstars.sql");
+
+		if (!authed && !(app_cfg.public_export && public_item))
+			continue;
+
+		is_active = active != NULL &&
 		    !strcmp(items[i].href, active);
 
 		wbuf_appendf(out, "<a href=\"%s\"%s>[[%s]]</a>\n",
@@ -326,7 +335,7 @@ view_render(ecewo_request_t *req, ecewo_response_t *res, int status,
 	}
 
 	wbuf_init(&opts, 256);
-	build_nav(&opts, req);
+	build_nav(&opts, req, ctx_authed(req));
 	wbuf_replace_string(&layout, "$NAV$", opts.data, opts.offset);
 	wbuf_cleanup(&opts);
 

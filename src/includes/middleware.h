@@ -23,7 +23,11 @@ const char	*ctx_user(ecewo_request_t *);
 /** ctx_lang. */
 const char	*ctx_lang(ecewo_request_t *);
 
-/** Login is compulsory for every route in this app -- no public mode. */
+/**
+ * Redirect to /login unless the request is authenticated.
+ * GET /cstars.md and GET /cstars.sql skip this when CSTARS_PUBLIC_EXPORT
+ * is on (the default); /public stays static and unauthenticated.
+ */
 int		 require_auth(ecewo_request_t *, ecewo_response_t *);
 
 /** auth_login. */
