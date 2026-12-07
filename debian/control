@@ -1,7 +1,7 @@
 Source: cstars
 Section: web
 Priority: optional
-Maintainer: Your Name <you@example.com>
+Maintainer: Antoni Aloy Torrens <aaloytorrens@gmail.com>
 Build-Depends: debhelper-compat (= 13),
                dh-sequence-installsysusers,
                pkgconf,
