@@ -69,6 +69,21 @@ static void test_rate_limit_ignores_other_status(void)
 	TEST_ASSERT_EQUAL_INT(0, wait);
 }
 
+static void test_rate_limit_stops_on_403(void)
+{
+	int	wait = 99;
+	time_t	now = 1000;
+
+	TEST_ASSERT_EQUAL_INT(SWH_LIMIT_STOP,
+	    swh_rate_limit_action(403, now + 10, now, 0, &wait));
+	TEST_ASSERT_EQUAL_INT(0, wait);
+
+	wait = 99;
+	TEST_ASSERT_EQUAL_INT(SWH_LIMIT_STOP,
+	    swh_rate_limit_action(403, 0, now, 0, &wait));
+	TEST_ASSERT_EQUAL_INT(0, wait);
+}
+
 static void test_rate_limit_sleeps_until_reset(void)
 {
 	int	wait = -1;
@@ -158,6 +173,7 @@ int main(void)
 	RUN_TEST(test_due_before_interval);
 	RUN_TEST(test_due_at_interval);
 	RUN_TEST(test_rate_limit_ignores_other_status);
+	RUN_TEST(test_rate_limit_stops_on_403);
 	RUN_TEST(test_rate_limit_sleeps_until_reset);
 	RUN_TEST(test_rate_limit_stops_when_reset_is_far);
 	RUN_TEST(test_rate_limit_exponential_without_reset);

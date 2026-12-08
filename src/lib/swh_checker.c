@@ -202,6 +202,8 @@ swh_checker_run(void)
 	url_set_collect_sources(&set);
 
 	now = time(NULL);
+	app_log(LOG_INFO, "SWH token: %s",
+	    app_cfg.swh_token[0] != '\0' ? "set" : "unset");
 	app_log(LOG_INFO, "checking %zu distinct origins", set.count);
 
 	checked = skipped = failed = 0;

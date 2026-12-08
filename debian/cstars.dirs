@@ -1,2 +1,3 @@
 opt/cstars/data
 etc/cstars
+var/log/cstars

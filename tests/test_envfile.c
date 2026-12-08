@@ -86,6 +86,24 @@ test_does_not_clobber_existing(void)
 	TEST_ASSERT_EQUAL_STRING("original", getenv("CSTARS_ENVFILE_TEST_KEEP"));
 }
 
+static void
+test_loads_long_value(void)
+{
+	char	val[4097];
+	FILE	*fp;
+
+	memset(val, 'a', 4096);
+	val[4096] = '\0';
+	fp = fopen(g_path, "w");
+	TEST_ASSERT_NOT_NULL(fp);
+	fputs("CSTARS_ENVFILE_TEST_A=", fp);
+	fputs(val, fp);
+	fputc('\n', fp);
+	fclose(fp);
+	load_env_file(g_path);
+	TEST_ASSERT_EQUAL_STRING(val, getenv("CSTARS_ENVFILE_TEST_A"));
+}
+
 int
 main(void)
 {
@@ -95,5 +113,6 @@ main(void)
 	RUN_TEST(test_skips_comments_and_blanks);
 	RUN_TEST(test_skips_invalid_lines);
 	RUN_TEST(test_does_not_clobber_existing);
+	RUN_TEST(test_loads_long_value);
 	return UNITY_END();
 }

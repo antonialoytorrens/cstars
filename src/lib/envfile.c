@@ -6,11 +6,13 @@
 
 #include "envfile.h"
 
+#define ENVFILE_LINE_LEN	8192
+
 void
 load_env_file(const char *path)
 {
 	FILE	*fp;
-	char	 line[2048];
+	char	 line[ENVFILE_LINE_LEN];
 	char	*eq;
 
 	fp = fopen(path, "r");

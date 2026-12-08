@@ -8,7 +8,7 @@ purge)
 	# admin's home, so treat purge the normal Debian way and remove
 	# everything including the credentials/cache files. Take a backup
 	# first if that content matters and this is a real removal.
-	rm -rf /opt/cstars/data
+	rm -rf /opt/cstars/data /var/log/cstars
 	;;
 esac
 

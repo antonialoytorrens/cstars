@@ -79,7 +79,14 @@ systemctl enable --now cstars
 ## Cron
 
 See `cronjobs` for needed periodic runs. Useful for checking Software Heritage
-availability and repository origin availability.
+availability and repository origin availability. Checker logs go to
+`/var/log/cstars/swh.log` and `/var/log/cstars/origin.log`.
+
+Without the Debian package, create the log directory once:
+
+```sh
+install -d -o cstars -g cstars -m 0750 /var/log/cstars
+```
 
 ## i18n
 

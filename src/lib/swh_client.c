@@ -185,6 +185,8 @@ swh_interpret_http(long http_status, struct swh_result *out)
 
 	if (http_status == 0)
 		str_lcpy(out->error, "empty response", sizeof(out->error));
+	else if (http_status == 403)
+		str_lcpy(out->error, "forbidden", sizeof(out->error));
 	else if (http_status == 429)
 		str_lcpy(out->error, "rate limited", sizeof(out->error));
 	else if (http_status >= 500)
@@ -216,7 +218,7 @@ swh_check_origin(const char *original_url, const char *bearer_token,
 		return (-1);
 
 	if (bearer_token != NULL && bearer_token[0] != '\0') {
-		char	authhdr[512];
+		char	authhdr[SWH_TOKEN_LEN + 32];
 
 		snprintf(authhdr, sizeof(authhdr), "Authorization: Bearer %s",
 		    bearer_token);

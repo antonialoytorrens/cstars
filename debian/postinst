@@ -15,8 +15,9 @@ configure)
 	fi
 
 	chown cstars:cstars \
-		/opt/cstars/data
-	chmod 0750 /opt/cstars/data
+		/opt/cstars/data \
+		/var/log/cstars
+	chmod 0750 /opt/cstars/data /var/log/cstars
 	chown root:cstars \
 		/etc/cstars/cstars.conf 2>/dev/null || true
 	chmod 0640 /etc/cstars/cstars.conf 2>/dev/null || true

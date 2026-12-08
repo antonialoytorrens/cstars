@@ -1,3 +1,11 @@
+cstars (0.1.2-1) unstable; urgency=medium
+
+  * Log checkers under /var/log/cstars owned by cstars.
+  * Stop Software Heritage sweeps on HTTP 403 or 429.
+  * Keep the full SWH bearer token (no 256-byte truncation).
+
+ -- Antoni Aloy Torrens <aaloytorrens@gmail.com>  Tue, 08 Dec 2026 14:17:49 +0100
+
 cstars (0.1.1-1) unstable; urgency=medium
 
   * Ship systemd unit for cstars --serve.

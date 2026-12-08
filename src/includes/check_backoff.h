@@ -19,8 +19,9 @@ int	check_backoff_due(time_t checked_at, unsigned count, time_t now);
 
 /*
  * What to do after one Software Heritage response that is not a definitive
- * archive answer. `attempt` is how many times this URL was already retried
- * for HTTP 429 (0 on the first 429). `rate_reset` is a unix time, or 0.
+ * archive answer. HTTP 403 always stops. `attempt` is how many times this
+ * URL was already retried for HTTP 429 (0 on the first 429). `rate_reset`
+ * is a unix time, or 0.
  */
 #define SWH_RATE_LIMIT_MAX_SLEEP_SEC	120
 #define SWH_RATE_LIMIT_MAX_RETRIES	3

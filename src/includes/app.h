@@ -13,13 +13,15 @@
 #include <time.h>
 
 #define APP_NAME		"cstars"
-#define APP_VERSION		"0.1.1"
+#define APP_VERSION		"0.1.2"
 
 /* ---------------------------------------------------------- data layout */
 
 #define DATA_DIR		"data"
 #define DEFAULT_DATABASE	DATA_DIR "/cstars.db"
 #define BODY_TMP_DIR		DATA_DIR "/tmp"
+
+#define SWH_TOKEN_LEN		4096
 
 #define VIEWS_DIR		"src/templates"
 #define PUBLIC_DIR		"public"
@@ -156,7 +158,7 @@ struct app_config {
 	char		public_dir[PATH_MAX_LEN];
 
 	/** Optional; Software Heritage authenticated rate limit. */
-	char		swh_token[256];
+	char		swh_token[SWH_TOKEN_LEN];
 
 	/** Export directory for cstars.md + cstars.sql (default: public). */
 	char		export_dir[PATH_MAX_LEN];
