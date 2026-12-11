@@ -14,7 +14,7 @@
 #include <stdint.h>
 
 #if defined(__GNUC__)
-#define WBUF_PRINTF(f, a)	__attribute__((format(printf, (f), (a))))
+#define WBUF_PRINTF(f, a)	__attribute__((format(__printf__, (f), (a))))
 #else
 #define WBUF_PRINTF(f, a)
 #endif

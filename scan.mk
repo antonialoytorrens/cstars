@@ -5,6 +5,7 @@ REPORT_DIR ?= report
 SRC_DIRS ?= src
 SCAN_STD ?= c99
 SONAR_SCANNER ?= sonar-scanner
+FLAWFINDER ?= flawfinder
 CC ?= clang
 
 # Prefer project-provided SCAN_INCLUDES; otherwise derive from pkg-config + clang resource dir.
@@ -24,7 +25,7 @@ export
 endif
 endif
 
-.PHONY: scan-cppcheck scan-clang-tidy scan-coverage scan-sonar sonarqube scan-clean scan-help
+.PHONY: scan-cppcheck scan-clang-tidy scan-flawfinder scan-coverage scan-sonar sonarqube scan-clean scan-help
 
 scan-cppcheck:
 	@mkdir -p $(REPORT_DIR)
@@ -36,7 +37,6 @@ scan-cppcheck:
 		--suppress=syntaxError \
 		--suppress=resourceLeak:src/lib/envfile.c \
 		--suppress=nullPointerOutOfResources:src/lib/envfile.c \
-		--suppress=nullPointerOutOfResources:src/main.c \
 		--suppress=staticFunction:src/middleware/csrf.c \
 		--suppress=*:tests/* \
 		--suppress=*:vendor/* \
@@ -52,11 +52,19 @@ scan-clang-tidy:
 			-- $(SCAN_INCLUDES) \
 		> $(REPORT_DIR)/clang-tidy-report.txt 2>&1 || true
 
+scan-flawfinder:
+	@mkdir -p $(REPORT_DIR)
+	-$(FLAWFINDER) --minlevel=4 --sarif $(SRC_DIRS) \
+		> $(REPORT_DIR)/flawfinder-report.sarif
+	python3 -c "import json,sys; p=sys.argv[1]; d=json.load(open(p)); \
+[r.__setitem__('results',[x for x in r.get('results') or [] if (x.get('rank') or 0)>=0.8]) for r in d.get('runs') or []]; \
+json.dump(d, open(p,'w'))" $(REPORT_DIR)/flawfinder-report.sarif
+
 scan-coverage:
 	@mkdir -p $(REPORT_DIR)
 	$(MAKE) coverage
 
-scan-sonar: scan-cppcheck scan-coverage
+scan-sonar: scan-cppcheck scan-flawfinder scan-coverage
 	$(SONAR_SCANNER) \
 		-Dsonar.token=$(SONAR_TOKEN) \
 		-Dsonar.host.url=$(SONAR_HOST_URL) \
@@ -69,4 +77,4 @@ scan-clean:
 	rm -rf $(REPORT_DIR)
 
 scan-help:
-	@echo "scan-cppcheck scan-clang-tidy scan-coverage scan-sonar sonarqube scan-clean"
+	@echo "scan-cppcheck scan-clang-tidy scan-flawfinder scan-coverage scan-sonar sonarqube scan-clean"

@@ -1,3 +1,15 @@
+cstars (0.1.2-3) unstable; urgency=medium
+
+  * Report only Flawfinder risk level 4+ to SonarQube.
+
+ -- Antoni Aloy Torrens <aaloytorrens@gmail.com>  Fri, 11 Dec 2026 01:42:11 +0100
+
+cstars (0.1.2-2) unstable; urgency=medium
+
+  * Import flawfinder SARIF reports into SonarQube.
+
+ -- Antoni Aloy Torrens <aaloytorrens@gmail.com>  Fri, 11 Dec 2026 01:30:13 +0100
+
 cstars (0.1.2-1) unstable; urgency=medium
 
   * Log checkers under /var/log/cstars owned by cstars.

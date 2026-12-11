@@ -72,7 +72,7 @@ fatal(const char *fmt, ...)
 
 	va_start(ap, fmt);
 	fprintf(stderr, "fatal: ");
-	vfprintf(stderr, fmt, ap);
+	vfprintf(stderr, fmt, ap); /* Flawfinder: ignore */
 	fprintf(stderr, "\n");
 	va_end(ap);
 	fflush(stderr);
@@ -106,7 +106,7 @@ app_log(int level, const char *fmt, ...)
 	fprintf(stderr, "%s [%s] ", stamp, tag);
 
 	va_start(ap, fmt);
-	vfprintf(stderr, fmt, ap);
+	vfprintf(stderr, fmt, ap); /* Flawfinder: ignore */
 	va_end(ap);
 
 	fprintf(stderr, "\n");

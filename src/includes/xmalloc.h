@@ -31,7 +31,7 @@ char	*xstrdup(const char *);
 #endif
 #if defined(__GNUC__)
 #define APP_NORETURN	APP_NORETURN_STD __attribute__((noreturn))
-#define APP_PRINTF(f, a)	__attribute__((format(printf, (f), (a))))
+#define APP_PRINTF(f, a)	__attribute__((format(__printf__, (f), (a))))
 #else
 #define APP_NORETURN	APP_NORETURN_STD
 #define APP_PRINTF(f, a)

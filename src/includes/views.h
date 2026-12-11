@@ -48,7 +48,7 @@ void	view_set(struct view *, const char *, const char *);
 /** view_set_raw. */
 void	view_set_raw(struct view *, const char *, const void *, size_t);
 #if defined(__GNUC__)
-#define VIEW_PRINTF(f, a)	__attribute__((format(printf, (f), (a))))
+#define VIEW_PRINTF(f, a)	__attribute__((format(__printf__, (f), (a))))
 #else
 #define VIEW_PRINTF(f, a)
 #endif

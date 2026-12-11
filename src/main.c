@@ -1,5 +1,7 @@
 /* cstars - application bootstrap and CLI. */
 
+#include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -192,10 +194,17 @@ static int
 run_init_db(void)
 {
 	const char	*path;
+	int		 fd;
 
 	path = app_cfg.database[0] != '\0' ? app_cfg.database : DEFAULT_DATABASE;
-	if (access(path, F_OK) == 0) {
+	fd = open(path, O_RDONLY | O_NOFOLLOW);
+	if (fd >= 0) {
+		close(fd);
 		app_log(LOG_ERR, "init-db: database already exists: %s", path);
+		return (1);
+	}
+	if (errno != ENOENT) {
+		app_log(LOG_ERR, "init-db: %s: %s", path, strerror(errno));
 		return (1);
 	}
 	if (db_setup() == -1)

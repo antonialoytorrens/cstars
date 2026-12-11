@@ -68,7 +68,7 @@ wbuf_appendv(struct wbuf *b, const char *fmt, va_list ap)
 	char		stackbuf[512];
 
 	va_copy(copy, ap);
-	n = vsnprintf(stackbuf, sizeof(stackbuf), fmt, copy);
+	n = vsnprintf(stackbuf, sizeof(stackbuf), fmt, copy); /* Flawfinder: ignore */
 	va_end(copy);
 
 	if (n < 0)
@@ -80,7 +80,7 @@ wbuf_appendv(struct wbuf *b, const char *fmt, va_list ap)
 	}
 
 	wbuf_grow(b, (size_t)n + 1);
-	vsnprintf((char *)(b->data + b->offset), (size_t)n + 1, fmt, ap);
+	vsnprintf((char *)(b->data + b->offset), (size_t)n + 1, fmt, ap); /* Flawfinder: ignore */
 	b->offset += (size_t)n;
 }
 

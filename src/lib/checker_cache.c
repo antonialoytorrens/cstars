@@ -1,9 +1,8 @@
 /*
  * cstars - shared SQLite get/set for checker cache tables.
- * Table names are compile-time constants from callers only.
+ * SQL text is a compile-time literal per table; names are not interpolated.
  */
 
-#include <stdio.h>
 #include <string.h>
 #include <time.h>
 
@@ -12,6 +11,38 @@
 #include "checker_cache.h"
 #include "db.h"
 
+static const char *
+cache_get_sql(const char *table)
+{
+	if (strcmp(table, "swh_cache") == 0)
+		return ("SELECT status, checked_at, check_count FROM swh_cache"
+		    " WHERE original_url = ?");
+	if (strcmp(table, "origin_cache") == 0)
+		return ("SELECT status, checked_at, check_count FROM origin_cache"
+		    " WHERE original_url = ?");
+	return (NULL);
+}
+
+static const char *
+cache_set_sql(const char *table)
+{
+	if (strcmp(table, "swh_cache") == 0)
+		return ("INSERT INTO swh_cache (original_url, status,"
+		    " checked_at, check_count) VALUES (?, ?, ?, ?)"
+		    " ON CONFLICT(original_url) DO UPDATE SET"
+		    " status = excluded.status,"
+		    " checked_at = excluded.checked_at,"
+		    " check_count = excluded.check_count");
+	if (strcmp(table, "origin_cache") == 0)
+		return ("INSERT INTO origin_cache (original_url, status,"
+		    " checked_at, check_count) VALUES (?, ?, ?, ?)"
+		    " ON CONFLICT(original_url) DO UPDATE SET"
+		    " status = excluded.status,"
+		    " checked_at = excluded.checked_at,"
+		    " check_count = excluded.check_count");
+	return (NULL);
+}
+
 int
 checker_cache_get(const char *table, int unknown_status,
     const char *original_url, int *status, time_t *checked_at,
@@ -19,7 +50,7 @@ checker_cache_get(const char *table, int unknown_status,
 {
 	sqlite3		*db;
 	sqlite3_stmt	*st = NULL;
-	char		 sql[192];
+	const char	*sql;
 	int		 rc, found = -1;
 
 	*status = unknown_status;
@@ -29,10 +60,8 @@ checker_cache_get(const char *table, int unknown_status,
 
 	if (table == NULL || original_url == NULL || (db = db_conn()) == NULL)
 		return (-1);
-
-	snprintf(sql, sizeof(sql),
-	    "SELECT status, checked_at, check_count FROM %s"
-	    " WHERE original_url = ?", table);
+	if ((sql = cache_get_sql(table)) == NULL)
+		return (-1);
 
 	if (sqlite3_prepare_v2(db, sql, -1, &st, NULL) != SQLITE_OK)
 		return (-1);
@@ -57,19 +86,13 @@ checker_cache_set(const char *table, const char *original_url, int status,
 {
 	sqlite3		*db;
 	sqlite3_stmt	*st = NULL;
-	char		 sql[320];
+	const char	*sql;
 	int		 rc;
 
 	if (table == NULL || original_url == NULL || (db = db_conn()) == NULL)
 		return (-1);
-
-	snprintf(sql, sizeof(sql),
-	    "INSERT INTO %s (original_url, status, checked_at, check_count)"
-	    " VALUES (?, ?, ?, ?)"
-	    " ON CONFLICT(original_url) DO UPDATE SET"
-	    " status = excluded.status,"
-	    " checked_at = excluded.checked_at,"
-	    " check_count = excluded.check_count", table);
+	if ((sql = cache_set_sql(table)) == NULL)
+		return (-1);
 
 	if (sqlite3_prepare_v2(db, sql, -1, &st, NULL) != SQLITE_OK)
 		return (-1);
